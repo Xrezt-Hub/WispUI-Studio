@@ -41,7 +41,7 @@
       display: grid; place-items: center; font-size: 13px; color: #fff;
       box-shadow: 0 2px 10px rgba(99,102,241,0.35);
     }
-    .toolbar-group { display: flex; align-items: center; gap: 6px; }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .btn {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
       padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
@@ -51,6 +51,7 @@
     .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-play.active { background: var(--success); color: #052e16; border-color: transparent; }
+    .btn-snap.active { background: rgba(99,102,241,0.22); border-color: var(--accent); color: #c7d2fe; }
     .seg { display: flex; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
     .seg button {
       background: transparent; border: none; color: var(--muted); padding: 4px 10px;
@@ -120,8 +121,28 @@
       box-shadow: 0 24px 60px rgba(0,0,0,0.55);
       transition: max-width 0.25s ease, aspect-ratio 0.25s ease;
     }
+    .viewport.snap-grid {
+      background-image:
+        linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px),
+        linear-gradient(180deg, #1b2438 0%, #101522 100%);
+      background-size: 5% 5%, 5% 5%, 100% 100%;
+    }
     .viewport.tablet { max-width: 640px; aspect-ratio: 4 / 3; }
     .viewport.mobile { max-width: 560px; aspect-ratio: 19.5 / 9; border-radius: 18px; }
+
+    /* Center Alignment Guides */
+    .guide-line {
+      position: absolute;
+      pointer-events: none;
+      z-index: 900;
+      display: none;
+      background: #f43f5e;
+      box-shadow: 0 0 8px rgba(244,63,94,0.85);
+    }
+    .guide-line.visible { display: block; }
+    .guide-v { top: 0; bottom: 0; left: 50%; width: 1.5px; transform: translateX(-50%); }
+    .guide-h { left: 0; right: 0; top: 50%; height: 1.5px; transform: translateY(-50%); }
 
     .vp-label {
       position: absolute; top: 8px; left: 10px; font-size: 10px; color: rgba(255,255,255,0.45);
@@ -263,6 +284,7 @@
         <button data-vp="tablet">Tablet</button>
         <button data-vp="mobile">Mobile (Landscape)</button>
       </div>
+      <button class="btn btn-snap" id="snapToggle" title="Snap dragged and resized elements to a 5% grid">⊞ Snap Grid</button>
       <button class="btn btn-play" id="playToggle">▶ Play Mode</button>
       <button class="btn btn-primary" id="exportBtn">Export Luau</button>
     </div>
@@ -291,6 +313,8 @@
     <section class="stage-wrap">
       <div class="viewport" id="viewport">
         <div class="vp-label" id="vpStatus">EDIT MODE — Drag to move, drag corners to resize</div>
+        <div class="guide-line guide-v" id="guideV"></div>
+        <div class="guide-line guide-h" id="guideH"></div>
       </div>
     </section>
 
@@ -423,6 +447,8 @@
   <script>
     const state = {
       playMode: false,
+      snapToGrid: false,
+      gridSize: 5,
       selectedId: null,
       exportTab: "luau",
       elements: [
@@ -500,6 +526,8 @@
     };
 
     const vp = document.getElementById("viewport");
+    const guideV = document.getElementById("guideV");
+    const guideH = document.getElementById("guideH");
     const layerList = document.getElementById("layerList");
     const inspectorForm = document.getElementById("inspectorForm");
     const inspectorEmpty = document.getElementById("inspectorEmpty");
@@ -515,6 +543,15 @@
       Code: "ui-monospace, monospace"
     };
 
+    function snapVal(val) {
+      return state.snapToGrid ? Math.round(val / state.gridSize) * state.gridSize : Math.round(val);
+    }
+
+    function hideGuides() {
+      guideV.classList.remove("visible");
+      guideH.classList.remove("visible");
+    }
+
     function getFullName(el) {
       const unique = [...new Set([...el.tags, ...(el.action ? [el.action] : [])])];
       return el.name + (unique.length ? " " + unique.map(t => "_" + t).join(" ") : "");
@@ -526,7 +563,6 @@
         e.preventDefault();
         e.stopPropagation();
 
-        // Update selection in-place without destroying the active DOM node
         if (state.selectedId !== el.id) {
           state.selectedId = el.id;
           syncInspector();
@@ -555,12 +591,41 @@
         const startY = e.clientY;
         const origX = el.x;
         const origY = el.y;
+        const centerThreshold = 1.8;
 
         const onMove = (ev) => {
           const dx = ((ev.clientX - startX) / rect.width) * 100;
           const dy = ((ev.clientY - startY) / rect.height) * 100;
-          el.x = Math.max(0, Math.min(100 - el.w, Math.round(origX + dx)));
-          el.y = Math.max(0, Math.min(100 - el.h, Math.round(origY + dy)));
+          let nextX = Math.max(0, Math.min(100 - el.w, origX + dx));
+          let nextY = Math.max(0, Math.min(100 - el.h, origY + dy));
+
+          if (state.snapToGrid) {
+            nextX = Math.max(0, Math.min(100 - el.w, snapVal(nextX)));
+            nextY = Math.max(0, Math.min(100 - el.h, snapVal(nextY)));
+          } else {
+            nextX = Math.round(nextX);
+            nextY = Math.round(nextY);
+          }
+
+          // Center alignment guides & gentle magnetic snap
+          const centerX = nextX + el.w / 2;
+          const centerY = nextY + el.h / 2;
+          if (Math.abs(centerX - 50) <= centerThreshold) {
+            nextX = Math.max(0, Math.min(100 - el.w, Math.round((50 - el.w / 2) * 10) / 10));
+            guideV.classList.add("visible");
+          } else {
+            guideV.classList.remove("visible");
+          }
+
+          if (Math.abs(centerY - 50) <= centerThreshold) {
+            nextY = Math.max(0, Math.min(100 - el.h, Math.round((50 - el.h / 2) * 10) / 10));
+            guideH.classList.add("visible");
+          } else {
+            guideH.classList.remove("visible");
+          }
+
+          el.x = nextX;
+          el.y = nextY;
           dom.style.left = el.x + "%";
           dom.style.top = el.y + "%";
           document.getElementById("propX").value = el.x;
@@ -569,6 +634,7 @@
 
         const onUp = (ev) => {
           dom.classList.remove("dragging");
+          hideGuides();
           if (dom.releasePointerCapture) {
             try { dom.releasePointerCapture(ev.pointerId); } catch (_) {}
           }
@@ -607,15 +673,15 @@
           const dy = ((ev.clientY - startY) / rect.height) * 100;
           let { x, y, w, h } = orig;
 
-          if (corner.includes("e")) w = Math.max(4, Math.min(100 - x, Math.round(orig.w + dx)));
-          if (corner.includes("s")) h = Math.max(4, Math.min(100 - y, Math.round(orig.h + dy)));
+          if (corner.includes("e")) w = Math.max(4, Math.min(100 - x, snapVal(orig.w + dx)));
+          if (corner.includes("s")) h = Math.max(4, Math.min(100 - y, snapVal(orig.h + dy)));
           if (corner.includes("w")) {
-            const nx = Math.max(0, Math.min(orig.x + orig.w - 4, Math.round(orig.x + dx)));
+            const nx = Math.max(0, Math.min(orig.x + orig.w - 4, snapVal(orig.x + dx)));
             w = orig.w + (orig.x - nx);
             x = nx;
           }
           if (corner.includes("n")) {
-            const ny = Math.max(0, Math.min(orig.y + orig.h - 4, Math.round(orig.y + dy)));
+            const ny = Math.max(0, Math.min(orig.y + orig.h - 4, snapVal(orig.y + dy)));
             h = orig.h + (orig.y - ny);
             y = ny;
           }
@@ -632,6 +698,7 @@
         };
 
         const onUp = (ev) => {
+          hideGuides();
           if (handle.releasePointerCapture) {
             try { handle.releasePointerCapture(ev.pointerId); } catch (_) {}
           }
@@ -913,12 +980,21 @@
       btn.onclick = () => {
         document.querySelectorAll("#vpSwitch button").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-        vp.className = "viewport " + (btn.dataset.vp === "desktop" ? "" : btn.dataset.vp);
+        const mode = btn.dataset.vp;
+        vp.classList.remove("tablet", "mobile");
+        if (mode !== "desktop") vp.classList.add(mode);
       };
     });
 
+    document.getElementById("snapToggle").onclick = (e) => {
+      state.snapToGrid = !state.snapToGrid;
+      e.currentTarget.classList.toggle("active", state.snapToGrid);
+      vp.classList.toggle("snap-grid", state.snapToGrid);
+    };
+
     document.getElementById("playToggle").onclick = (e) => {
       state.playMode = !state.playMode;
+      hideGuides();
       e.target.classList.toggle("active", state.playMode);
       e.target.textContent = state.playMode ? "■ Stop Play" : "▶ Play Mode";
       document.getElementById("vpStatus").textContent = state.playMode
