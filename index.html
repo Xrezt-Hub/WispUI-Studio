@@ -316,6 +316,36 @@
             <label>Stroke Thickness <span class="slider-val" id="strVal">1px</span></label>
             <input type="range" id="propStr" min="0" max="6" value="1" />
           </div>
+          <div class="field">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="propGradOn" /> Gradient Fill (UIGradient)
+            </label>
+          </div>
+          <div class="row2" id="gradControls" style="display:none;">
+            <div class="field">
+              <label>End Color</label>
+              <div class="color-row">
+                <input type="color" id="propBg2" />
+                <input type="text" id="propBg2Hex" />
+              </div>
+            </div>
+            <div class="field">
+              <label>Angle <span class="slider-val" id="angVal">90°</span></label>
+              <input type="range" id="propGradAngle" min="0" max="360" value="90" />
+            </div>
+          </div>
+          <div class="field" id="fontField">
+            <label>Font (Roblox Enum.Font)</label>
+            <select id="propFont">
+              <option value="GothamBold">GothamBold</option>
+              <option value="GothamBlack">GothamBlack</option>
+              <option value="GothamMedium">GothamMedium</option>
+              <option value="FredokaOne">FredokaOne</option>
+              <option value="SourceSansBold">SourceSansBold</option>
+              <option value="RobotoMono">RobotoMono</option>
+              <option value="Code">Code</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -386,6 +416,7 @@
           x: 24, y: 18, w: 52, h: 64,
           bg: "#161a26", fg: "#ffffff",
           radius: 14, stroke: 2,
+          gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
           tags: ["panel", "swing", "pixels"],
           action: "panel",
           hoverScale: 1.05,
@@ -399,6 +430,7 @@
           x: 29, y: 23, w: 42, h: 10,
           bg: "#1e2436", fg: "#eef0f6",
           radius: 8, stroke: 0,
+          gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
           tags: [],
           action: "",
           hoverScale: 1.04,
@@ -412,6 +444,7 @@
           x: 31, y: 40, w: 38, h: 13,
           bg: "#4f46e5", fg: "#ffffff",
           radius: 10, stroke: 1,
+          gradEnabled: true, gradColor2: "#2563eb", gradAngle: 90, font: "GothamBold",
           tags: ["smooth", "glint", "magnet", "lean"],
           action: "",
           hoverScale: 1.06,
@@ -425,6 +458,7 @@
           x: 39, y: 62, w: 22, h: 10,
           bg: "#262c40", fg: "#cbd5e1",
           radius: 8, stroke: 1,
+          gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
           tags: ["smooth", "jump"],
           action: "close",
           hoverScale: 1.06,
@@ -438,6 +472,7 @@
           x: 4, y: 80, w: 18, h: 12,
           bg: "#2563eb", fg: "#ffffff",
           radius: 10, stroke: 1,
+          gradEnabled: true, gradColor2: "#6366f1", gradAngle: 135, font: "GothamBlack",
           tags: ["smooth", "gleam", "magnet"],
           action: "toggle:Shop",
           hoverScale: 1.07,
@@ -451,6 +486,16 @@
     const inspectorForm = document.getElementById("inspectorForm");
     const inspectorEmpty = document.getElementById("inspectorEmpty");
     const effectsSec = document.getElementById("effectsSec");
+
+    const fontMap = {
+      GothamBold: "'Inter', sans-serif",
+      GothamBlack: "'Inter', sans-serif",
+      GothamMedium: "'Inter', sans-serif",
+      FredokaOne: "'Fredoka', 'Comic Sans MS', sans-serif",
+      SourceSansBold: "'Source Sans 3', Arial, sans-serif",
+      RobotoMono: "'Roboto Mono', monospace",
+      Code: "ui-monospace, monospace"
+    };
 
     function getFullName(el) {
       const unique = [...new Set([...el.tags, ...(el.action ? [el.action] : [])])];
@@ -496,7 +541,9 @@
         dom.style.top = el.y + "%";
         dom.style.width = el.w + "%";
         dom.style.height = el.h + "%";
-        dom.style.background = el.bg;
+        dom.style.background = el.gradEnabled
+          ? `linear-gradient(${el.gradAngle ?? 90}deg, ${el.bg}, ${el.gradColor2 || "#3b82f6"})`
+          : el.bg;
         dom.style.color = el.fg;
         dom.style.borderRadius = el.radius + "px";
         dom.style.border = el.stroke > 0 ? `${el.stroke}px solid rgba(255,255,255,0.18)` : "none";
@@ -518,7 +565,8 @@
           const txt = document.createElement("div");
           txt.className = "rbx-el-text";
           txt.textContent = state.playMode ? el.text.replace("{PlayerName}", "Aayan") : el.text;
-          txt.style.fontWeight = el.type === "TextButton" ? "700" : "600";
+          txt.style.fontFamily = fontMap[el.font] || "Inter, sans-serif";
+          txt.style.fontWeight = el.font === "GothamBlack" ? "900" : el.font === "GothamMedium" ? "500" : "700";
           txt.style.fontSize = el.type === "TextButton" ? "13px" : "14px";
           dom.appendChild(txt);
         }
@@ -622,6 +670,17 @@
       document.getElementById("radVal").textContent = el.radius + "px";
       document.getElementById("propStr").value = el.stroke;
       document.getElementById("strVal").textContent = el.stroke + "px";
+
+      const gradOn = Boolean(el.gradEnabled);
+      document.getElementById("propGradOn").checked = gradOn;
+      document.getElementById("gradControls").style.display = gradOn ? "grid" : "none";
+      document.getElementById("propBg2").value = el.gradColor2 || "#3b82f6";
+      document.getElementById("propBg2Hex").value = el.gradColor2 || "#3b82f6";
+      document.getElementById("propGradAngle").value = el.gradAngle ?? 90;
+      document.getElementById("angVal").textContent = (el.gradAngle ?? 90) + "°";
+      document.getElementById("fontField").style.display = el.type === "Frame" ? "none" : "block";
+      document.getElementById("propFont").value = el.font || "GothamBold";
+
       document.getElementById("propAction").value = el.action;
       document.getElementById("propHoverScale").value = el.hoverScale;
       document.getElementById("scaleVal").textContent = el.hoverScale + "x";
@@ -652,6 +711,17 @@
     bindInput("propFgHex", (el, v) => { el.fg = v; if (/^#[0-9a-f]{6}$/i.test(v)) document.getElementById("propFg").value = v; });
     bindInput("propRad", (el, v) => { el.radius = Number(v); document.getElementById("radVal").textContent = v + "px"; });
     bindInput("propStr", (el, v) => { el.stroke = Number(v); document.getElementById("strVal").textContent = v + "px"; });
+    document.getElementById("propGradOn").addEventListener("change", (e) => {
+      const el = state.elements.find(x => x.id === state.selectedId);
+      if (!el) return;
+      el.gradEnabled = e.target.checked;
+      syncInspector();
+      render();
+    });
+    bindInput("propBg2", (el, v) => { el.gradColor2 = v; document.getElementById("propBg2Hex").value = v; });
+    bindInput("propBg2Hex", (el, v) => { el.gradColor2 = v; if (/^#[0-9a-f]{6}$/i.test(v)) document.getElementById("propBg2").value = v; });
+    bindInput("propGradAngle", (el, v) => { el.gradAngle = Number(v); document.getElementById("angVal").textContent = v + "°"; });
+    bindInput("propFont", (el, v) => el.font = v);
     bindInput("propAction", (el, v) => el.action = v);
     bindInput("propHoverScale", (el, v) => { el.hoverScale = Number(v); document.getElementById("scaleVal").textContent = v + "x"; });
 
@@ -675,7 +745,9 @@
           state.elements.push({
             id, type: "Frame", name: "Panel" + state.elements.length, text: "",
             x: 20, y: 18, w: 50, h: 58, bg: "#181c29", fg: "#ffffff",
-            radius: 14, stroke: 2, tags: ["panel", "swing"], action: "panel", hoverScale: 1.05, visible: true
+            radius: 14, stroke: 2,
+            gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+            tags: ["panel", "swing"], action: "panel", hoverScale: 1.05, visible: true
           });
         } else {
           state.elements.push({
@@ -690,6 +762,7 @@
             bg: kind === "TextButton" ? "#4f46e5" : "#1f2436",
             fg: "#ffffff",
             radius: 10, stroke: 1,
+            gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
             tags: kind === "TextButton" ? ["smooth", "glint"] : [],
             action: "", hoverScale: 1.06, visible: true
           });
@@ -743,13 +816,17 @@
         lines.push(`${v}.Name = ${JSON.stringify(getFullName(el))}`);
         lines.push(`${v}.Position = UDim2.fromScale(${(el.x/100).toFixed(3)}, ${(el.y/100).toFixed(3)})`);
         lines.push(`${v}.Size = UDim2.fromScale(${(el.w/100).toFixed(3)}, ${(el.h/100).toFixed(3)})`);
-        lines.push(`${v}.BackgroundColor3 = Color3.fromRGB(${br}, ${bg}, ${bb})`);
+        if (el.gradEnabled) {
+          lines.push(`${v}.BackgroundColor3 = Color3.new(1, 1, 1)`);
+        } else {
+          lines.push(`${v}.BackgroundColor3 = Color3.fromRGB(${br}, ${bg}, ${bb})`);
+        }
         lines.push(`${v}.BorderSizePixel = 0`);
         if (el.type !== "Frame") {
           lines.push(`${v}.Text = ${JSON.stringify(el.text)}`);
           lines.push(`${v}.TextColor3 = Color3.fromRGB(${fr}, ${fg}, ${fb})`);
           lines.push(`${v}.TextScaled = true`);
-          lines.push(`${v}.Font = Enum.Font.GothamBold`);
+          lines.push(`${v}.Font = Enum.Font.${el.font || "GothamBold"}`);
         }
         lines.push(`${v}.Parent = gui`);
         if (el.radius > 0) {
@@ -757,6 +834,10 @@
         }
         if (el.stroke > 0) {
           lines.push(`do local s = Instance.new('UIStroke'); s.Thickness = ${el.stroke}; s.Transparency = 0.78; s.Color = Color3.new(1,1,1); s.Parent = ${v} end`);
+        }
+        if (el.gradEnabled) {
+          const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
+          lines.push(`do local g = Instance.new('UIGradient'); g.Color = ColorSequence.new(Color3.fromRGB(${br}, ${bg}, ${bb}), Color3.fromRGB(${r2}, ${g2}, ${b2})); g.Rotation = ${el.gradAngle ?? 90}; g.Parent = ${v} end`);
         }
         lines.push("");
       });
@@ -766,14 +847,21 @@
     function generateRbxmx() {
       const items = state.elements.map(el => {
         const [br, bg, bb] = hexToRgb(el.bg);
+        const bgColorXml = el.gradEnabled
+          ? `<R>1</R><G>1</G><B>1</B>`
+          : `<R>${(br/255).toFixed(3)}</R><G>${(bg/255).toFixed(3)}</G><B>${(bb/255).toFixed(3)}</B>`;
+        const gradXml = el.gradEnabled ? (() => {
+          const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
+          return `\n      <Item class="UIGradient">\n        <Properties>\n          <ColorSequence name="Color">0 ${(br/255).toFixed(3)} ${(bg/255).toFixed(3)} ${(bb/255).toFixed(3)} 0 1 ${(r2/255).toFixed(3)} ${(g2/255).toFixed(3)} ${(b2/255).toFixed(3)} 0 </ColorSequence>\n          <float name="Rotation">${el.gradAngle ?? 90}</float>\n        </Properties>\n      </Item>`;
+        })() : "";
         return `    <Item class="${el.type}">
       <Properties>
         <string name="Name">${getFullName(el).replace(/&/g,"&amp;")}</string>
         <UDim2 name="Position"><XS>${(el.x/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.y/100).toFixed(3)}</YS><YO>0</YO></UDim2>
         <UDim2 name="Size"><XS>${(el.w/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.h/100).toFixed(3)}</YS><YO>0</YO></UDim2>
-        <Color3 name="BackgroundColor3"><R>${(br/255).toFixed(3)}</R><G>${(bg/255).toFixed(3)}</G><B>${(bb/255).toFixed(3)}</B></Color3>
+        <Color3 name="BackgroundColor3">${bgColorXml}</Color3>
         <int name="BorderSizePixel">0</int>${el.type !== "Frame" ? `\n        <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>` : ""}
-      </Properties>
+      </Properties>${gradXml}
     </Item>`;
       }).join("\n");
       return `<roblox version="4">\n  <Item class="ScreenGui">\n    <Properties><string name="Name">WispScreenGui</string></Properties>\n${items}\n  </Item>\n</roblox>`;
