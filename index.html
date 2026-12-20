@@ -120,8 +120,8 @@
       box-shadow: 0 24px 60px rgba(0,0,0,0.55);
       transition: max-width 0.25s ease, aspect-ratio 0.25s ease;
     }
-    .viewport.tablet { max-width: 580px; aspect-ratio: 4 / 3; }
-    .viewport.mobile { max-width: 340px; aspect-ratio: 9 / 16; }
+    .viewport.tablet { max-width: 640px; aspect-ratio: 4 / 3; }
+    .viewport.mobile { max-width: 560px; aspect-ratio: 19.5 / 9; border-radius: 18px; }
 
     .vp-label {
       position: absolute; top: 8px; left: 10px; font-size: 10px; color: rgba(255,255,255,0.45);
@@ -148,17 +148,17 @@
     /* Resize Handles */
     .resize-handle {
       position: absolute;
-      width: 12px; height: 12px;
+      width: 14px; height: 14px;
       background: #fff;
       border: 2px solid var(--accent);
       border-radius: 50%;
       z-index: 600;
       touch-action: none;
     }
-    .resize-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
-    .resize-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
-    .resize-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
-    .resize-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .resize-handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+    .resize-handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+    .resize-handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+    .resize-handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
 
     /* Wisp Effects */
     .wisp-glint-bar {
@@ -244,7 +244,7 @@
       body { overflow: auto; }
       .workspace { grid-template-columns: 1fr; height: auto; }
       .sidebar, .inspector { border: none; border-bottom: 1px solid var(--border); }
-      .stage-wrap { min-height: 360px; }
+      .stage-wrap { min-height: 260px; padding: 14px; }
     }
   </style>
 </head>
@@ -261,7 +261,7 @@
       <div class="seg" id="vpSwitch">
         <button data-vp="desktop" class="active">Desktop</button>
         <button data-vp="tablet">Tablet</button>
-        <button data-vp="mobile">Mobile</button>
+        <button data-vp="mobile">Mobile (Landscape)</button>
       </div>
       <button class="btn btn-play" id="playToggle">▶ Play Mode</button>
       <button class="btn btn-primary" id="exportBtn">Export Luau</button>
@@ -524,13 +524,31 @@
       dom.addEventListener("pointerdown", (e) => {
         if (state.playMode || e.target.classList.contains("resize-handle")) return;
         e.preventDefault();
-        state.selectedId = el.id;
-        render();
-        syncInspector();
+        e.stopPropagation();
 
-        const liveDom = vp.querySelector(`[data-id="${el.id}"]`);
-        if (!liveDom) return;
-        liveDom.classList.add("dragging");
+        // Update selection in-place without destroying the active DOM node
+        if (state.selectedId !== el.id) {
+          state.selectedId = el.id;
+          syncInspector();
+          vp.querySelectorAll(".rbx-el").forEach(n => {
+            n.classList.toggle("selected", n.dataset.id === el.id);
+            n.querySelectorAll(".resize-handle").forEach(h => h.remove());
+          });
+          ["nw", "ne", "sw", "se"].forEach(corner => {
+            const h = document.createElement("div");
+            h.className = `resize-handle ${corner}`;
+            attachResize(h, dom, el, corner);
+            dom.appendChild(h);
+          });
+          layerList.querySelectorAll(".layer-item").forEach((row, idx) => {
+            row.classList.toggle("selected", state.elements[idx]?.id === el.id);
+          });
+        }
+
+        if (dom.setPointerCapture) {
+          try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        dom.classList.add("dragging");
 
         const rect = vp.getBoundingClientRect();
         const startX = e.clientX;
@@ -543,22 +561,29 @@
           const dy = ((ev.clientY - startY) / rect.height) * 100;
           el.x = Math.max(0, Math.min(100 - el.w, Math.round(origX + dx)));
           el.y = Math.max(0, Math.min(100 - el.h, Math.round(origY + dy)));
-          liveDom.style.left = el.x + "%";
-          liveDom.style.top = el.y + "%";
+          dom.style.left = el.x + "%";
+          dom.style.top = el.y + "%";
           document.getElementById("propX").value = el.x;
           document.getElementById("propY").value = el.y;
         };
 
-        const onUp = () => {
-          liveDom.classList.remove("dragging");
+        const onUp = (ev) => {
+          dom.classList.remove("dragging");
+          if (dom.releasePointerCapture) {
+            try { dom.releasePointerCapture(ev.pointerId); } catch (_) {}
+          }
+          dom.removeEventListener("pointermove", onMove);
+          dom.removeEventListener("pointerup", onUp);
+          dom.removeEventListener("pointercancel", onUp);
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
         };
 
+        dom.addEventListener("pointermove", onMove);
+        dom.addEventListener("pointerup", onUp);
+        dom.addEventListener("pointercancel", onUp);
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
       });
     }
 
@@ -567,6 +592,10 @@
         if (state.playMode) return;
         e.preventDefault();
         e.stopPropagation();
+
+        if (handle.setPointerCapture) {
+          try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+        }
 
         const rect = vp.getBoundingClientRect();
         const startX = e.clientX;
@@ -602,15 +631,22 @@
           document.getElementById("propH").value = h;
         };
 
-        const onUp = () => {
+        const onUp = (ev) => {
+          if (handle.releasePointerCapture) {
+            try { handle.releasePointerCapture(ev.pointerId); } catch (_) {}
+          }
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
-          window.removeEventListener("pointercancel", onUp);
         };
 
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
-        window.addEventListener("pointercancel", onUp);
       });
     }
 
