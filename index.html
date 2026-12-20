@@ -130,17 +130,35 @@
 
     /* Rendered Roblox UI Elements */
     .rbx-el {
-      position: absolute; user-select: none;
+      position: absolute; user-select: none; -webkit-user-select: none;
+      touch-action: none;
       display: flex; align-items: center; justify-content: center;
       cursor: grab; transition: box-shadow 0.15s ease;
       overflow: hidden;
     }
-    .rbx-el.selected { outline: 2px solid #6366f1; outline-offset: 2px; }
-    .rbx-el.play-mode { cursor: pointer; outline: none !important; }
+    .rbx-el:active { cursor: grabbing; }
+    .rbx-el.selected { outline: 2px solid #6366f1; outline-offset: 2px; overflow: visible; }
+    .rbx-el.dragging { z-index: 500; box-shadow: 0 12px 30px rgba(0,0,0,0.55); }
+    .rbx-el.play-mode { cursor: pointer; outline: none !important; touch-action: auto; overflow: hidden; }
     .rbx-el-text {
       pointer-events: none; text-align: center; padding: 4px 8px;
       width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+
+    /* Resize Handles */
+    .resize-handle {
+      position: absolute;
+      width: 12px; height: 12px;
+      background: #fff;
+      border: 2px solid var(--accent);
+      border-radius: 50%;
+      z-index: 600;
+      touch-action: none;
+    }
+    .resize-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .resize-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+    .resize-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .resize-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
 
     /* Wisp Effects */
     .wisp-glint-bar {
@@ -272,7 +290,7 @@
     <!-- Center Canvas -->
     <section class="stage-wrap">
       <div class="viewport" id="viewport">
-        <div class="vp-label" id="vpStatus">EDIT MODE — Drag elements to reposition</div>
+        <div class="vp-label" id="vpStatus">EDIT MODE — Drag to move, drag corners to resize</div>
       </div>
     </section>
 
@@ -502,6 +520,100 @@
       return el.name + (unique.length ? " " + unique.map(t => "_" + t).join(" ") : "");
     }
 
+    function attachDragMove(dom, el) {
+      dom.addEventListener("pointerdown", (e) => {
+        if (state.playMode || e.target.classList.contains("resize-handle")) return;
+        e.preventDefault();
+        state.selectedId = el.id;
+        render();
+        syncInspector();
+
+        const liveDom = vp.querySelector(`[data-id="${el.id}"]`);
+        if (!liveDom) return;
+        liveDom.classList.add("dragging");
+
+        const rect = vp.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = el.x;
+        const origY = el.y;
+
+        const onMove = (ev) => {
+          const dx = ((ev.clientX - startX) / rect.width) * 100;
+          const dy = ((ev.clientY - startY) / rect.height) * 100;
+          el.x = Math.max(0, Math.min(100 - el.w, Math.round(origX + dx)));
+          el.y = Math.max(0, Math.min(100 - el.h, Math.round(origY + dy)));
+          liveDom.style.left = el.x + "%";
+          liveDom.style.top = el.y + "%";
+          document.getElementById("propX").value = el.x;
+          document.getElementById("propY").value = el.y;
+        };
+
+        const onUp = () => {
+          liveDom.classList.remove("dragging");
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onUp);
+        };
+
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+      });
+    }
+
+    function attachResize(handle, dom, el, corner) {
+      handle.addEventListener("pointerdown", (e) => {
+        if (state.playMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const rect = vp.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
+
+        const onMove = (ev) => {
+          const dx = ((ev.clientX - startX) / rect.width) * 100;
+          const dy = ((ev.clientY - startY) / rect.height) * 100;
+          let { x, y, w, h } = orig;
+
+          if (corner.includes("e")) w = Math.max(4, Math.min(100 - x, Math.round(orig.w + dx)));
+          if (corner.includes("s")) h = Math.max(4, Math.min(100 - y, Math.round(orig.h + dy)));
+          if (corner.includes("w")) {
+            const nx = Math.max(0, Math.min(orig.x + orig.w - 4, Math.round(orig.x + dx)));
+            w = orig.w + (orig.x - nx);
+            x = nx;
+          }
+          if (corner.includes("n")) {
+            const ny = Math.max(0, Math.min(orig.y + orig.h - 4, Math.round(orig.y + dy)));
+            h = orig.h + (orig.y - ny);
+            y = ny;
+          }
+
+          el.x = x; el.y = y; el.w = w; el.h = h;
+          dom.style.left = x + "%";
+          dom.style.top = y + "%";
+          dom.style.width = w + "%";
+          dom.style.height = h + "%";
+          document.getElementById("propX").value = x;
+          document.getElementById("propY").value = y;
+          document.getElementById("propW").value = w;
+          document.getElementById("propH").value = h;
+        };
+
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onUp);
+        };
+
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+      });
+    }
+
     function render() {
       vp.querySelectorAll(".rbx-el").forEach(n => n.remove());
       layerList.innerHTML = "";
@@ -571,6 +683,15 @@
           dom.appendChild(txt);
         }
 
+        if (state.selectedId === el.id && !state.playMode) {
+          ["nw", "ne", "sw", "se"].forEach(corner => {
+            const h = document.createElement("div");
+            h.className = `resize-handle ${corner}`;
+            attachResize(h, dom, el, corner);
+            dom.appendChild(h);
+          });
+        }
+
         if (state.playMode) {
           dom.onmouseenter = () => {
             const t = [];
@@ -614,28 +735,7 @@
             }
           };
         } else {
-          dom.onmousedown = (e) => {
-            state.selectedId = el.id;
-            render();
-            syncInspector();
-            const rect = vp.getBoundingClientRect();
-            const startX = e.clientX, startY = e.clientY;
-            const origX = el.x, origY = el.y;
-            const onMove = (ev) => {
-              el.x = Math.max(0, Math.min(100 - el.w, Math.round(origX + ((ev.clientX - startX) / rect.width) * 100)));
-              el.y = Math.max(0, Math.min(100 - el.h, Math.round(origY + ((ev.clientY - startY) / rect.height) * 100)));
-              dom.style.left = el.x + "%";
-              dom.style.top = el.y + "%";
-              document.getElementById("propX").value = el.x;
-              document.getElementById("propY").value = el.y;
-            };
-            const onUp = () => {
-              window.removeEventListener("mousemove", onMove);
-              window.removeEventListener("mouseup", onUp);
-            };
-            window.addEventListener("mousemove", onMove);
-            window.addEventListener("mouseup", onUp);
-          };
+          attachDragMove(dom, el);
         }
 
         dom.dataset.id = el.id;
@@ -787,7 +887,7 @@
       e.target.textContent = state.playMode ? "■ Stop Play" : "▶ Play Mode";
       document.getElementById("vpStatus").textContent = state.playMode
         ? "PLAY MODE — Hover & click buttons to test Wisp effects"
-        : "EDIT MODE — Drag elements to reposition";
+        : "EDIT MODE — Drag to move, drag corners to resize";
       render();
     };
 
