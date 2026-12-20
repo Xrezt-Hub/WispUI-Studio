@@ -95,14 +95,21 @@
     .layer-item {
       display: flex; align-items: center; justify-content: space-between;
       padding: 7px 9px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
-      margin-bottom: 3px; border: 1px solid transparent;
+      margin-bottom: 3px; border: 1px solid transparent; gap: 6px;
     }
     .layer-item:hover { background: var(--panel-2); }
     .layer-item.selected { background: rgba(99,102,241,0.16); border-color: rgba(99,102,241,0.45); color: #fff; }
-    .layer-meta { display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .layer-badge { font-size: 10px; padding: 2px 5px; border-radius: 4px; background: var(--bg); color: var(--muted); }
-    .del-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 3px; }
+    .layer-meta { display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
+    .layer-name { overflow: hidden; text-overflow: ellipsis; }
+    .layer-rename-input {
+      background: var(--bg); color: #fff; border: 1px solid var(--accent);
+      border-radius: 4px; padding: 2px 5px; font-size: 12px; width: 100%; outline: none;
+    }
+    .layer-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .layer-badge { font-size: 10px; padding: 2px 5px; border-radius: 4px; background: var(--bg); color: var(--muted); flex-shrink: 0; }
+    .del-btn, .ren-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 3px; }
     .del-btn:hover { color: var(--danger); }
+    .ren-btn:hover { color: #c7d2fe; }
 
     /* Center Stage */
     .stage-wrap {
@@ -165,6 +172,15 @@
       pointer-events: none; text-align: center; padding: 4px 8px;
       width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       position: relative; z-index: 2;
+    }
+    .rbx-el-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      border-radius: inherit;
+      z-index: 0;
     }
 
     /* Clipped inner container so glint/pixels/ripple stay strictly inside the rounded box even when selected */
@@ -317,6 +333,13 @@
     .tag-chip.on { background: rgba(99,102,241,0.2); border-color: var(--accent); color: #c7d2fe; }
     .slider-val { float: right; color: var(--text); font-weight: 600; }
     input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .upload-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      width: 100%; background: var(--panel-2); border: 1px dashed var(--border);
+      color: var(--text); padding: 7px 10px; border-radius: 7px; font-size: 11.5px;
+      font-weight: 600; cursor: pointer; transition: 0.14s ease;
+    }
+    .upload-btn:hover { border-color: var(--accent); background: #1e2336; }
 
     /* Export modal */
     .modal-bg {
@@ -383,7 +406,10 @@
           <button class="pal-btn" data-add="Frame">+ Frame</button>
           <button class="pal-btn" data-add="TextLabel">+ Label</button>
           <button class="pal-btn" data-add="Panel">+ Shop Panel</button>
+          <button class="pal-btn" data-add="ImageLabel">+ Image PNG</button>
+          <button class="pal-btn" data-add="UploadPNG" style="border-style:dashed;">↑ Upload PNG</button>
         </div>
+        <input type="file" id="pngUploadGlobal" accept="image/png,image/webp,image/jpeg" style="display:none;" />
       </div>
 
       <div class="sec" style="flex:1;">
@@ -414,6 +440,30 @@
           <div class="field" id="textField">
             <label>Text (supports {PlayerName})</label>
             <input type="text" id="propText" />
+          </div>
+          <div id="imageField" style="display:none;">
+            <div class="field">
+              <label>Image (PNG Upload or rbxassetid://)</label>
+              <button type="button" class="upload-btn" id="propImgUploadBtn">↑ Upload PNG File</button>
+              <input type="file" id="propImgFile" accept="image/png,image/webp,image/jpeg" style="display:none;" />
+            </div>
+            <div class="field">
+              <label>Asset ID / Image URL</label>
+              <input type="text" id="propImgId" placeholder="rbxassetid://123456789" />
+            </div>
+            <div class="field">
+              <label>Scale Type</label>
+              <select id="propScaleType">
+                <option value="Fit">Fit</option>
+                <option value="Crop">Crop</option>
+                <option value="Stretch">Stretch</option>
+              </select>
+            </div>
+            <div class="field">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="checkbox" id="propBgTransparent" /> Transparent Background
+              </label>
+            </div>
           </div>
           <div class="row2">
             <div class="field"><label>X (%)</label><input type="number" id="propX" min="0" max="100" /></div>
@@ -543,6 +593,7 @@
       snapToGrid: false,
       gridSize: 5,
       selectedId: null,
+      renamingId: null,
       exportTab: "luau",
       elements: [
         {
@@ -554,6 +605,7 @@
           bg: "#161a26", fg: "#ffffff",
           radius: 14, stroke: 2,
           gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+          imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
           tags: ["panel", "swing", "pixels"],
           action: "panel",
           hoverScale: 1.05,
@@ -568,6 +620,7 @@
           bg: "#1e2436", fg: "#eef0f6",
           radius: 8, stroke: 0,
           gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+          imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
           tags: [],
           action: "",
           hoverScale: 1.04,
@@ -582,6 +635,7 @@
           bg: "#4f46e5", fg: "#ffffff",
           radius: 10, stroke: 1,
           gradEnabled: true, gradColor2: "#2563eb", gradAngle: 90, font: "GothamBold",
+          imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
           tags: ["smooth", "glint", "magnet", "lean", "ripple"],
           action: "",
           hoverScale: 1.06,
@@ -596,6 +650,7 @@
           bg: "#262c40", fg: "#cbd5e1",
           radius: 8, stroke: 1,
           gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+          imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
           tags: ["smooth", "jump"],
           action: "close",
           hoverScale: 1.06,
@@ -610,6 +665,7 @@
           bg: "#2563eb", fg: "#ffffff",
           radius: 10, stroke: 1,
           gradEnabled: true, gradColor2: "#6366f1", gradAngle: 135, font: "GothamBlack",
+          imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
           tags: ["smooth", "gleam", "magnet"],
           action: "toggle:Shop",
           hoverScale: 1.07,
@@ -636,6 +692,10 @@
       Code: "ui-monospace, monospace"
     };
 
+    function isImageType(t) {
+      return t === "ImageLabel" || t === "ImageButton";
+    }
+
     function snapVal(val) {
       return state.snapToGrid ? Math.round(val / state.gridSize) * state.gridSize : Math.round(val);
     }
@@ -648,6 +708,45 @@
     function getFullName(el) {
       const unique = [...new Set([...el.tags, ...(el.action ? [el.action] : [])])];
       return el.name + (unique.length ? " " + unique.map(t => "_" + t).join(" ") : "");
+    }
+
+    function startRename(id) {
+      state.renamingId = id;
+      state.selectedId = id;
+      render();
+      const input = layerList.querySelector(".layer-rename-input");
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+
+    function addPngElement(dataUrl, fileName) {
+      const cleanName = (fileName || "ImagePNG")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[^a-zA-Z0-9_]/g, "_") || "ImagePNG";
+      const id = "el_" + Date.now();
+      state.elements.push({
+        id,
+        type: "ImageLabel",
+        name: cleanName,
+        text: "",
+        x: 34, y: 24, w: 32, h: 32,
+        bg: "#1f2436", fg: "#ffffff",
+        radius: 10, stroke: 0,
+        gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+        imageData: dataUrl,
+        imageId: "",
+        scaleType: "Fit",
+        bgTransparent: true,
+        tags: [],
+        action: "",
+        hoverScale: 1.06,
+        visible: true
+      });
+      state.selectedId = id;
+      render();
+      syncInspector();
     }
 
     function attachDragMove(dom, el) {
@@ -815,22 +914,81 @@
       document.getElementById("layerCount").textContent = state.elements.length;
 
       state.elements.forEach(el => {
+        const badge = el.type === "TextButton" ? "BTN"
+          : el.type === "TextLabel" ? "TXT"
+          : el.type === "ImageLabel" ? "IMG"
+          : "FRM";
+
         const row = document.createElement("div");
         row.className = "layer-item" + (state.selectedId === el.id ? " selected" : "");
-        row.innerHTML = `
-          <div class="layer-meta">
-            <span class="layer-badge">${el.type === "TextButton" ? "BTN" : el.type === "TextLabel" ? "TXT" : "FRM"}</span>
-            <span>${el.name}</span>
-          </div>
-          <button class="del-btn" title="Delete">✕</button>
-        `;
-        row.onclick = (e) => {
-          if (e.target.classList.contains("del-btn")) {
+
+        if (state.renamingId === el.id) {
+          const meta = document.createElement("div");
+          meta.className = "layer-meta";
+          const b = document.createElement("span");
+          b.className = "layer-badge";
+          b.textContent = badge;
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.className = "layer-rename-input";
+          inp.value = el.name;
+          const commit = () => {
+            el.name = inp.value.trim() || el.name;
+            state.renamingId = null;
+            syncInspector();
+            render();
+          };
+          inp.onkeydown = (e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") { state.renamingId = null; render(); }
+          };
+          inp.onblur = commit;
+          inp.onclick = (e) => e.stopPropagation();
+          meta.appendChild(b);
+          meta.appendChild(inp);
+          row.appendChild(meta);
+        } else {
+          const meta = document.createElement("div");
+          meta.className = "layer-meta";
+          const b = document.createElement("span");
+          b.className = "layer-badge";
+          b.textContent = badge;
+          const nm = document.createElement("span");
+          nm.className = "layer-name";
+          nm.textContent = el.name;
+          nm.title = "Double-click to rename";
+          nm.ondblclick = (e) => { e.stopPropagation(); startRename(el.id); };
+          meta.appendChild(b);
+          meta.appendChild(nm);
+
+          const actions = document.createElement("div");
+          actions.className = "layer-actions";
+          const renBtn = document.createElement("button");
+          renBtn.className = "ren-btn";
+          renBtn.title = "Rename";
+          renBtn.textContent = "✎";
+          renBtn.onclick = (e) => { e.stopPropagation(); startRename(el.id); };
+
+          const delBtn = document.createElement("button");
+          delBtn.className = "del-btn";
+          delBtn.title = "Delete";
+          delBtn.textContent = "✕";
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
             state.elements = state.elements.filter(x => x.id !== el.id);
             if (state.selectedId === el.id) state.selectedId = null;
+            syncInspector();
             render();
-            return;
-          }
+          };
+
+          actions.appendChild(renBtn);
+          actions.appendChild(delBtn);
+          row.appendChild(meta);
+          row.appendChild(actions);
+        }
+
+        row.onclick = () => {
+          if (state.renamingId === el.id) return;
           state.selectedId = el.id;
           render();
           syncInspector();
@@ -851,13 +1009,35 @@
         dom.style.top = el.y + "%";
         dom.style.width = el.w + "%";
         dom.style.height = el.h + "%";
-        dom.style.background = el.gradEnabled
-          ? `linear-gradient(${el.gradAngle ?? 90}deg, ${el.bg}, ${el.gradColor2 || "#3b82f6"})`
-          : el.bg;
+        dom.style.background = el.bgTransparent
+          ? "transparent"
+          : (el.gradEnabled
+            ? `linear-gradient(${el.gradAngle ?? 90}deg, ${el.bg}, ${el.gradColor2 || "#3b82f6"})`
+            : el.bg);
         dom.style.color = el.fg;
         dom.style.borderRadius = el.radius + "px";
         dom.style.border = el.stroke > 0 ? `${el.stroke}px solid rgba(255,255,255,0.18)` : "none";
         dom.style.opacity = el.visible ? "1" : "0.28";
+
+        const imgSrc = el.imageData || (el.imageId && !el.imageId.startsWith("rbxassetid://") ? el.imageId : "");
+        if (isImageType(el.type)) {
+          if (imgSrc) {
+            const img = document.createElement("img");
+            img.className = "rbx-el-img";
+            img.src = imgSrc;
+            img.alt = el.name;
+            img.draggable = false;
+            img.style.objectFit = el.scaleType === "Crop" ? "cover" : el.scaleType === "Stretch" ? "fill" : "contain";
+            dom.appendChild(img);
+          } else {
+            const ph = document.createElement("div");
+            ph.className = "rbx-el-text";
+            ph.style.fontSize = "11px";
+            ph.style.color = "rgba(255,255,255,0.65)";
+            ph.textContent = el.imageId ? el.imageId : "PNG / Image";
+            dom.appendChild(ph);
+          }
+        }
 
         if (el.tags.includes("pixels") || el.tags.includes("glint") || el.tags.includes("gleam") || el.tags.includes("ripple")) {
           const fxClip = document.createElement("div");
@@ -875,7 +1055,7 @@
           dom.appendChild(fxClip);
         }
 
-        if (el.type !== "Frame") {
+        if (el.type !== "Frame" && !isImageType(el.type)) {
           const txt = document.createElement("div");
           txt.className = "rbx-el-text";
           txt.textContent = state.playMode ? el.text.replace("{PlayerName}", "Aayan") : el.text;
@@ -978,9 +1158,14 @@
       inspectorForm.style.display = "block";
       effectsSec.style.display = "block";
 
+      const isImg = isImageType(el.type);
       document.getElementById("propName").value = el.name;
-      document.getElementById("textField").style.display = el.type === "Frame" ? "none" : "block";
+      document.getElementById("textField").style.display = (el.type === "Frame" || isImg) ? "none" : "block";
+      document.getElementById("imageField").style.display = isImg ? "block" : "none";
       document.getElementById("propText").value = el.text;
+      document.getElementById("propImgId").value = el.imageId || "";
+      document.getElementById("propScaleType").value = el.scaleType || "Fit";
+      document.getElementById("propBgTransparent").checked = Boolean(el.bgTransparent);
       document.getElementById("propX").value = el.x;
       document.getElementById("propY").value = el.y;
       document.getElementById("propW").value = el.w;
@@ -1001,7 +1186,7 @@
       document.getElementById("propBg2Hex").value = el.gradColor2 || "#3b82f6";
       document.getElementById("propGradAngle").value = el.gradAngle ?? 90;
       document.getElementById("angVal").textContent = (el.gradAngle ?? 90) + "°";
-      document.getElementById("fontField").style.display = el.type === "Frame" ? "none" : "block";
+      document.getElementById("fontField").style.display = (el.type === "Frame" || isImg) ? "none" : "block";
       document.getElementById("propFont").value = el.font || "GothamBold";
 
       document.getElementById("propAction").value = el.action;
@@ -1024,6 +1209,41 @@
 
     bindInput("propName", (el, v) => el.name = v.trim() || "Element");
     bindInput("propText", (el, v) => el.text = v);
+    bindInput("propImgId", (el, v) => { el.imageId = v.trim(); });
+    bindInput("propScaleType", (el, v) => { el.scaleType = v; });
+    document.getElementById("propBgTransparent").addEventListener("change", (e) => {
+      const el = state.elements.find(x => x.id === state.selectedId);
+      if (!el) return;
+      el.bgTransparent = e.target.checked;
+      render();
+    });
+    document.getElementById("propImgUploadBtn").onclick = () => {
+      document.getElementById("propImgFile").click();
+    };
+    document.getElementById("propImgFile").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const el = state.elements.find(x => x.id === state.selectedId);
+        if (!el) return;
+        el.imageData = reader.result;
+        el.bgTransparent = true;
+        syncInspector();
+        render();
+      };
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+    document.getElementById("pngUploadGlobal").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => addPngElement(reader.result, file.name);
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+
     bindInput("propX", (el, v) => el.x = Number(v));
     bindInput("propY", (el, v) => el.y = Number(v));
     bindInput("propW", (el, v) => el.w = Math.max(4, Number(v)));
@@ -1063,6 +1283,10 @@
     document.querySelectorAll("[data-add]").forEach(btn => {
       btn.onclick = () => {
         const kind = btn.dataset.add;
+        if (kind === "UploadPNG") {
+          document.getElementById("pngUploadGlobal").click();
+          return;
+        }
         const id = "el_" + Date.now();
         if (kind === "Panel") {
           state.elements.push({
@@ -1070,7 +1294,17 @@
             x: 20, y: 18, w: 50, h: 58, bg: "#181c29", fg: "#ffffff",
             radius: 14, stroke: 2,
             gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+            imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
             tags: ["panel", "swing"], action: "panel", hoverScale: 1.05, visible: true
+          });
+        } else if (kind === "ImageLabel") {
+          state.elements.push({
+            id, type: "ImageLabel", name: "Image" + state.elements.length, text: "",
+            x: 34, y: 24, w: 28, h: 28, bg: "#1f2436", fg: "#ffffff",
+            radius: 10, stroke: 1,
+            gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+            imageData: "", imageId: "", scaleType: "Fit", bgTransparent: true,
+            tags: [], action: "", hoverScale: 1.06, visible: true
           });
         } else {
           state.elements.push({
@@ -1086,6 +1320,7 @@
             fg: "#ffffff",
             radius: 10, stroke: 1,
             gradEnabled: false, gradColor2: "#3b82f6", gradAngle: 90, font: "GothamBold",
+            imageData: "", imageId: "", scaleType: "Fit", bgTransparent: false,
             tags: kind === "TextButton" ? ["smooth", "glint"] : [],
             action: "", hoverScale: 1.06, visible: true
           });
@@ -1148,13 +1383,19 @@
         lines.push(`${v}.Name = ${JSON.stringify(getFullName(el))}`);
         lines.push(`${v}.Position = UDim2.fromScale(${(el.x/100).toFixed(3)}, ${(el.y/100).toFixed(3)})`);
         lines.push(`${v}.Size = UDim2.fromScale(${(el.w/100).toFixed(3)}, ${(el.h/100).toFixed(3)})`);
-        if (el.gradEnabled) {
+        if (el.bgTransparent) {
+          lines.push(`${v}.BackgroundTransparency = 1`);
+        } else if (el.gradEnabled) {
           lines.push(`${v}.BackgroundColor3 = Color3.new(1, 1, 1)`);
         } else {
           lines.push(`${v}.BackgroundColor3 = Color3.fromRGB(${br}, ${bg}, ${bb})`);
         }
         lines.push(`${v}.BorderSizePixel = 0`);
-        if (el.type !== "Frame") {
+        if (isImageType(el.type)) {
+          const imgRef = el.imageId || "rbxassetid://YOUR_ASSET_ID";
+          lines.push(`${v}.Image = ${JSON.stringify(imgRef)}`);
+          lines.push(`${v}.ScaleType = Enum.ScaleType.${el.scaleType || "Fit"}`);
+        } else if (el.type !== "Frame") {
           lines.push(`${v}.Text = ${JSON.stringify(el.text)}`);
           lines.push(`${v}.TextColor3 = Color3.fromRGB(${fr}, ${fg}, ${fb})`);
           lines.push(`${v}.TextScaled = true`);
@@ -1167,7 +1408,7 @@
         if (el.stroke > 0) {
           lines.push(`do local s = Instance.new('UIStroke'); s.Thickness = ${el.stroke}; s.Transparency = 0.78; s.Color = Color3.new(1,1,1); s.Parent = ${v} end`);
         }
-        if (el.gradEnabled) {
+        if (el.gradEnabled && !el.bgTransparent) {
           const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
           lines.push(`do local g = Instance.new('UIGradient'); g.Color = ColorSequence.new(Color3.fromRGB(${br}, ${bg}, ${bb}), Color3.fromRGB(${r2}, ${g2}, ${b2})); g.Rotation = ${el.gradAngle ?? 90}; g.Parent = ${v} end`);
         }
@@ -1182,17 +1423,21 @@
         const bgColorXml = el.gradEnabled
           ? `<R>1</R><G>1</G><B>1</B>`
           : `<R>${(br/255).toFixed(3)}</R><G>${(bg/255).toFixed(3)}</G><B>${(bb/255).toFixed(3)}</B>`;
-        const gradXml = el.gradEnabled ? (() => {
+        const gradXml = (el.gradEnabled && !el.bgTransparent) ? (() => {
           const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
           return `\n      <Item class="UIGradient">\n        <Properties>\n          <ColorSequence name="Color">0 ${(br/255).toFixed(3)} ${(bg/255).toFixed(3)} ${(bb/255).toFixed(3)} 0 1 ${(r2/255).toFixed(3)} ${(g2/255).toFixed(3)} ${(b2/255).toFixed(3)} 0 </ColorSequence>\n          <float name="Rotation">${el.gradAngle ?? 90}</float>\n        </Properties>\n      </Item>`;
         })() : "";
+        const extraXml = isImageType(el.type)
+          ? `\n        <Content name="Image"><url>${(el.imageId || "rbxassetid://YOUR_ASSET_ID").replace(/&/g,"&amp;")}</url></Content>`
+          : (el.type !== "Frame" ? `\n        <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>` : "");
+        const bgTransXml = el.bgTransparent ? `\n        <float name="BackgroundTransparency">1</float>` : "";
         return `    <Item class="${el.type}">
       <Properties>
         <string name="Name">${getFullName(el).replace(/&/g,"&amp;")}</string>
         <UDim2 name="Position"><XS>${(el.x/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.y/100).toFixed(3)}</YS><YO>0</YO></UDim2>
         <UDim2 name="Size"><XS>${(el.w/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.h/100).toFixed(3)}</YS><YO>0</YO></UDim2>
-        <Color3 name="BackgroundColor3">${bgColorXml}</Color3>
-        <int name="BorderSizePixel">0</int>${el.type !== "Frame" ? `\n        <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>` : ""}
+        <Color3 name="BackgroundColor3">${bgColorXml}</Color3>${bgTransXml}
+        <int name="BorderSizePixel">0</int>${extraXml}
       </Properties>${gradXml}
     </Item>`;
       }).join("\n");
