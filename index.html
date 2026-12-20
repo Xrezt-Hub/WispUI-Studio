@@ -164,6 +164,17 @@
     .rbx-el-text {
       pointer-events: none; text-align: center; padding: 4px 8px;
       width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      position: relative; z-index: 2;
+    }
+
+    /* Clipped inner container so glint/pixels stay inside the rounded box even when selected */
+    .rbx-fx-clip {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+      z-index: 1;
     }
 
     /* Resize Handles */
@@ -607,7 +618,6 @@
             nextY = Math.round(nextY);
           }
 
-          // Center alignment guides & gentle magnetic snap
           const centerX = nextX + el.w / 2;
           const centerY = nextY + el.h / 2;
           if (Math.abs(centerX - 50) <= centerThreshold) {
@@ -764,16 +774,20 @@
         dom.style.border = el.stroke > 0 ? `${el.stroke}px solid rgba(255,255,255,0.18)` : "none";
         dom.style.opacity = el.visible ? "1" : "0.28";
 
-        if (el.tags.includes("pixels")) {
-          const px = document.createElement("div");
-          px.className = "wisp-pixels";
-          dom.appendChild(px);
-        }
-
-        if (el.tags.includes("glint") || el.tags.includes("gleam")) {
-          const g = document.createElement("div");
-          g.className = "wisp-glint-bar";
-          dom.appendChild(g);
+        if (el.tags.includes("pixels") || el.tags.includes("glint") || el.tags.includes("gleam")) {
+          const fxClip = document.createElement("div");
+          fxClip.className = "rbx-fx-clip";
+          if (el.tags.includes("pixels")) {
+            const px = document.createElement("div");
+            px.className = "wisp-pixels";
+            fxClip.appendChild(px);
+          }
+          if (el.tags.includes("glint") || el.tags.includes("gleam")) {
+            const g = document.createElement("div");
+            g.className = "wisp-glint-bar";
+            fxClip.appendChild(g);
+          }
+          dom.appendChild(fxClip);
         }
 
         if (el.type !== "Frame") {
