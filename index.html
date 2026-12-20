@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WispUI Studio — Roblox GUI & Effect Builder</title>
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --panel: #131620;
+      --panel-2: #191d2b;
+      --border: #252a3d;
+      --text: #eef0f6;
+      --muted: #8b93a8;
+      --accent: #6366f1;
+      --accent-hover: #7c7ff8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --radius: 10px;
+      --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; font-family: var(--font); background: var(--bg); color: var(--text); overflow: hidden; }
+
+    /* Top bar */
+    .topbar {
+      height: 52px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; letter-spacing: -0.01em; }
+    .brand-dot {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      display: grid; place-items: center; font-size: 13px; color: #fff;
+      box-shadow: 0 2px 10px rgba(99,102,241,0.35);
+    }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: #22283a; border-color: #353c56; }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-play.active { background: var(--success); color: #052e16; border-color: transparent; }
+    .seg { display: flex; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .seg button {
+      background: transparent; border: none; color: var(--muted); padding: 4px 10px;
+      border-radius: 6px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    .seg button.active { background: var(--panel-2); color: var(--text); }
+
+    /* Workspace layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: 240px 1fr 290px;
+      height: calc(100vh - 52px);
+    }
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .inspector {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .sec { padding: 12px; border-bottom: 1px solid var(--border); }
+    .sec-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); margin-bottom: 9px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Palette */
+    .palette-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .pal-btn {
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 6px; border-radius: 8px; font-size: 11.5px; font-weight: 600;
+      cursor: pointer; text-align: center; transition: 0.14s ease;
+    }
+    .pal-btn:hover { border-color: var(--accent); background: #1e2336; }
+
+    /* Layer tree */
+    .layer-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 9px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+      margin-bottom: 3px; border: 1px solid transparent;
+    }
+    .layer-item:hover { background: var(--panel-2); }
+    .layer-item.selected { background: rgba(99,102,241,0.16); border-color: rgba(99,102,241,0.45); color: #fff; }
+    .layer-meta { display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .layer-badge { font-size: 10px; padding: 2px 5px; border-radius: 4px; background: var(--bg); color: var(--muted); }
+    .del-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 3px; }
+    .del-btn:hover { color: var(--danger); }
+
+    /* Center Stage */
+    .stage-wrap {
+      background:
+        radial-gradient(circle at 1px 1px, rgba(255,255,255,0.06) 1px, transparent 0);
+      background-size: 20px 20px;
+      background-color: #090b10;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px; position: relative; overflow: hidden;
+    }
+    .viewport {
+      width: 100%; max-width: 860px; aspect-ratio: 16 / 9;
+      background: linear-gradient(180deg, #1b2438 0%, #101522 100%);
+      border: 1px solid #2e3650; border-radius: 12px;
+      position: relative; overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+      transition: max-width 0.25s ease, aspect-ratio 0.25s ease;
+    }
+    .viewport.tablet { max-width: 580px; aspect-ratio: 4 / 3; }
+    .viewport.mobile { max-width: 340px; aspect-ratio: 9 / 16; }
+
+    .vp-label {
+      position: absolute; top: 8px; left: 10px; font-size: 10px; color: rgba(255,255,255,0.45);
+      pointer-events: none; z-index: 999; font-weight: 600;
+    }
+
+    /* Rendered Roblox UI Elements */
+    .rbx-el {
+      position: absolute; user-select: none;
+      display: flex; align-items: center; justify-content: center;
+      cursor: grab; transition: box-shadow 0.15s ease;
+      overflow: hidden;
+    }
+    .rbx-el.selected { outline: 2px solid #6366f1; outline-offset: 2px; }
+    .rbx-el.play-mode { cursor: pointer; outline: none !important; }
+    .rbx-el-text {
+      pointer-events: none; text-align: center; padding: 4px 8px;
+      width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Wisp Effects */
+    .wisp-glint-bar {
+      position: absolute; top: -40%; left: -60%; width: 35%; height: 180%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent);
+      transform: rotate(22deg); pointer-events: none; opacity: 0;
+    }
+    @keyframes glintSweep {
+      0% { left: -60%; opacity: 0.9; }
+      100% { left: 140%; opacity: 0.9; }
+    }
+    .effect-gleam .wisp-glint-bar { animation: glintSweep 2.4s ease-in-out infinite; }
+    .effect-glint:hover .wisp-glint-bar { animation: glintSweep 0.65s ease-out 1; }
+
+    @keyframes pixelShimmer {
+      0%, 100% { opacity: 0.08; }
+      50% { opacity: 0.28; }
+    }
+    .wisp-pixels {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.18) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.18) 1px, transparent 1px);
+      background-size: 12px 12px;
+      animation: pixelShimmer 1.8s ease-in-out infinite;
+    }
+
+    @keyframes swingIn {
+      0% { transform: scale(0.84) rotate(-6deg); opacity: 0; }
+      55% { transform: scale(1.03) rotate(2.5deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .anim-swing { animation: swingIn 0.45s cubic-bezier(.22,1,.36,1) both; }
+
+    /* Inspector controls */
+    .field { margin-bottom: 9px; }
+    .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+    .field input[type="text"], .field input[type="number"], .field select {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      color: var(--text); border-radius: 7px; padding: 6px 8px; font-size: 12px;
+    }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .color-row { display: flex; gap: 6px; align-items: center; }
+    .color-row input[type="color"] { width: 32px; height: 28px; border: none; background: none; cursor: pointer; }
+    .chip-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .tag-chip {
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: 0.14s ease;
+    }
+    .tag-chip:hover { color: var(--text); border-color: #3f4766; }
+    .tag-chip.on { background: rgba(99,102,241,0.2); border-color: var(--accent); color: #c7d2fe; }
+    .slider-val { float: right; color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    /* Export modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68);
+      display: none; place-items: center; z-index: 2000; padding: 16px;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 720px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,0.6);
+    }
+    .modal-head {
+      padding: 13px 16px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px;
+    }
+    .modal-body { padding: 14px 16px; }
+    .code-out {
+      width: 100%; height: 290px; background: var(--bg); color: #cbd5e1;
+      border: 1px solid var(--border); border-radius: 9px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+      resize: none; margin-top: 10px;
+    }
+    .modal-foot {
+      padding: 12px 16px; border-top: 1px solid var(--border);
+      display: flex; justify-content: flex-end; gap: 8px;
+    }
+
+    @media (max-width: 900px) {
+      body { overflow: auto; }
+      .workspace { grid-template-columns: 1fr; height: auto; }
+      .sidebar, .inspector { border: none; border-bottom: 1px solid var(--border); }
+      .stage-wrap { min-height: 360px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot">✦</div>
+      <span>WispUI Studio</span>
+      <span style="font-size:11px;color:var(--muted);font-weight:500;">Roblox GUI + Effects</span>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="seg" id="vpSwitch">
+        <button data-vp="desktop" class="active">Desktop</button>
+        <button data-vp="tablet">Tablet</button>
+        <button data-vp="mobile">Mobile</button>
+      </div>
+      <button class="btn btn-play" id="playToggle">▶ Play Mode</button>
+      <button class="btn btn-primary" id="exportBtn">Export Luau</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sec">
+        <div class="sec-title">Add Element</div>
+        <div class="palette-grid">
+          <button class="pal-btn" data-add="TextButton">+ Button</button>
+          <button class="pal-btn" data-add="Frame">+ Frame</button>
+          <button class="pal-btn" data-add="TextLabel">+ Label</button>
+          <button class="pal-btn" data-add="Panel">+ Shop Panel</button>
+        </div>
+      </div>
+
+      <div class="sec" style="flex:1;">
+        <div class="sec-title">Hierarchy <span id="layerCount">0</span></div>
+        <div id="layerList"></div>
+      </div>
+    </aside>
+
+    <!-- Center Canvas -->
+    <section class="stage-wrap">
+      <div class="viewport" id="viewport">
+        <div class="vp-label" id="vpStatus">EDIT MODE — Drag elements to reposition</div>
+      </div>
+    </section>
+
+    <!-- Right Inspector -->
+    <aside class="inspector">
+      <div class="sec">
+        <div class="sec-title">Selected Object</div>
+        <div id="inspectorEmpty" style="font-size:12px;color:var(--muted);">Select an element on the canvas or hierarchy to edit its properties and Wisp effects.</div>
+        <div id="inspectorForm" style="display:none;">
+          <div class="field">
+            <label>Name (tags auto-appended)</label>
+            <input type="text" id="propName" />
+          </div>
+          <div class="field" id="textField">
+            <label>Text (supports {PlayerName})</label>
+            <input type="text" id="propText" />
+          </div>
+          <div class="row2">
+            <div class="field"><label>X (%)</label><input type="number" id="propX" min="0" max="100" /></div>
+            <div class="field"><label>Y (%)</label><input type="number" id="propY" min="0" max="100" /></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Width (%)</label><input type="number" id="propW" min="4" max="100" /></div>
+            <div class="field"><label>Height (%)</label><input type="number" id="propH" min="4" max="100" /></div>
+          </div>
+          <div class="row2">
+            <div class="field">
+              <label>BG Color</label>
+              <div class="color-row"><input type="color" id="propBg" /><input type="text" id="propBgHex" /></div>
+            </div>
+            <div class="field">
+              <label>Text Color</label>
+              <div class="color-row"><input type="color" id="propFg" /><input type="text" id="propFgHex" /></div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Corner Radius <span class="slider-val" id="radVal">12px</span></label>
+            <input type="range" id="propRad" min="0" max="40" value="12" />
+          </div>
+          <div class="field">
+            <label>Stroke Thickness <span class="slider-val" id="strVal">1px</span></label>
+            <input type="range" id="propStr" min="0" max="6" value="1" />
+          </div>
+        </div>
+      </div>
+
+      <div class="sec" id="effectsSec" style="display:none;">
+        <div class="sec-title">FrameWisp-Style Effects</div>
+        <div class="chip-grid" id="effectChips">
+          <button class="tag-chip" data-tag="smooth">_smooth</button>
+          <button class="tag-chip" data-tag="glint">_glint</button>
+          <button class="tag-chip" data-tag="gleam">_gleam</button>
+          <button class="tag-chip" data-tag="magnet">_magnet</button>
+          <button class="tag-chip" data-tag="lean">_lean</button>
+          <button class="tag-chip" data-tag="jump">_jump</button>
+          <button class="tag-chip" data-tag="swing">_swing</button>
+          <button class="tag-chip" data-tag="pixels">_pixels</button>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label>Action Tag</label>
+          <select id="propAction">
+            <option value="">None</option>
+            <option value="panel">_panel (Closable Window)</option>
+            <option value="open:Shop">_open:Shop</option>
+            <option value="toggle:Shop">_toggle:Shop</option>
+            <option value="close">_close (Hide Panel)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Hover Scale Intensity <span class="slider-val" id="scaleVal">1.06x</span></label>
+          <input type="range" id="propHoverScale" min="1.01" max="1.20" step="0.01" value="1.06" />
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Export Modal -->
+  <div class="modal-bg" id="exportModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Export to Roblox Studio</span>
+        <button class="del-btn" id="closeModal" style="font-size:18px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="seg" id="exportTabs">
+          <button data-tab="luau" class="active">UI Builder Luau</button>
+          <button data-tab="rbxmx">.rbxmx XML</button>
+        </div>
+        <textarea class="code-out" id="codeOut" readonly></textarea>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="copyCodeBtn">Copy Code</button>
+        <button class="btn btn-primary" id="downloadBtn">Download File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      playMode: false,
+      selectedId: null,
+      exportTab: "luau",
+      elements: [
+        {
+          id: "shop_panel",
+          type: "Frame",
+          name: "Shop",
+          text: "",
+          x: 24, y: 18, w: 52, h: 64,
+          bg: "#161a26", fg: "#ffffff",
+          radius: 14, stroke: 2,
+          tags: ["panel", "swing", "pixels"],
+          action: "panel",
+          hoverScale: 1.05,
+          visible: true
+        },
+        {
+          id: "shop_title",
+          type: "TextLabel",
+          name: "ShopTitle",
+          text: "ITEM SHOP — {PlayerName}",
+          x: 29, y: 23, w: 42, h: 10,
+          bg: "#1e2436", fg: "#eef0f6",
+          radius: 8, stroke: 0,
+          tags: [],
+          action: "",
+          hoverScale: 1.04,
+          visible: true
+        },
+        {
+          id: "buy_btn",
+          type: "TextButton",
+          name: "BuyStarter",
+          text: "BUY SWORD • 250 COINS",
+          x: 31, y: 40, w: 38, h: 13,
+          bg: "#4f46e5", fg: "#ffffff",
+          radius: 10, stroke: 1,
+          tags: ["smooth", "glint", "magnet", "lean"],
+          action: "",
+          hoverScale: 1.06,
+          visible: true
+        },
+        {
+          id: "close_btn",
+          type: "TextButton",
+          name: "CloseBtn",
+          text: "CLOSE",
+          x: 39, y: 62, w: 22, h: 10,
+          bg: "#262c40", fg: "#cbd5e1",
+          radius: 8, stroke: 1,
+          tags: ["smooth", "jump"],
+          action: "close",
+          hoverScale: 1.06,
+          visible: true
+        },
+        {
+          id: "open_shop_btn",
+          type: "TextButton",
+          name: "OpenShopBtn",
+          text: "OPEN SHOP",
+          x: 4, y: 80, w: 18, h: 12,
+          bg: "#2563eb", fg: "#ffffff",
+          radius: 10, stroke: 1,
+          tags: ["smooth", "gleam", "magnet"],
+          action: "toggle:Shop",
+          hoverScale: 1.07,
+          visible: true
+        }
+      ]
+    };
+
+    const vp = document.getElementById("viewport");
+    const layerList = document.getElementById("layerList");
+    const inspectorForm = document.getElementById("inspectorForm");
+    const inspectorEmpty = document.getElementById("inspectorEmpty");
+    const effectsSec = document.getElementById("effectsSec");
+
+    function getFullName(el) {
+      const unique = [...new Set([...el.tags, ...(el.action ? [el.action] : [])])];
+      return el.name + (unique.length ? " " + unique.map(t => "_" + t).join(" ") : "");
+    }
+
+    function render() {
+      vp.querySelectorAll(".rbx-el").forEach(n => n.remove());
+      layerList.innerHTML = "";
+      document.getElementById("layerCount").textContent = state.elements.length;
+
+      state.elements.forEach(el => {
+        const row = document.createElement("div");
+        row.className = "layer-item" + (state.selectedId === el.id ? " selected" : "");
+        row.innerHTML = `
+          <div class="layer-meta">
+            <span class="layer-badge">${el.type === "TextButton" ? "BTN" : el.type === "TextLabel" ? "TXT" : "FRM"}</span>
+            <span>${el.name}</span>
+          </div>
+          <button class="del-btn" title="Delete">✕</button>
+        `;
+        row.onclick = (e) => {
+          if (e.target.classList.contains("del-btn")) {
+            state.elements = state.elements.filter(x => x.id !== el.id);
+            if (state.selectedId === el.id) state.selectedId = null;
+            render();
+            return;
+          }
+          state.selectedId = el.id;
+          render();
+          syncInspector();
+        };
+        layerList.appendChild(row);
+
+        if (!el.visible && state.playMode) return;
+        const dom = document.createElement("div");
+        dom.className = "rbx-el"
+          + (state.selectedId === el.id && !state.playMode ? " selected" : "")
+          + (state.playMode ? " play-mode" : "")
+          + (el.tags.includes("glint") ? " effect-glint" : "")
+          + (el.tags.includes("gleam") ? " effect-gleam" : "");
+        dom.style.left = el.x + "%";
+        dom.style.top = el.y + "%";
+        dom.style.width = el.w + "%";
+        dom.style.height = el.h + "%";
+        dom.style.background = el.bg;
+        dom.style.color = el.fg;
+        dom.style.borderRadius = el.radius + "px";
+        dom.style.border = el.stroke > 0 ? `${el.stroke}px solid rgba(255,255,255,0.18)` : "none";
+        dom.style.opacity = el.visible ? "1" : "0.28";
+
+        if (el.tags.includes("pixels")) {
+          const px = document.createElement("div");
+          px.className = "wisp-pixels";
+          dom.appendChild(px);
+        }
+
+        if (el.tags.includes("glint") || el.tags.includes("gleam")) {
+          const g = document.createElement("div");
+          g.className = "wisp-glint-bar";
+          dom.appendChild(g);
+        }
+
+        if (el.type !== "Frame") {
+          const txt = document.createElement("div");
+          txt.className = "rbx-el-text";
+          txt.textContent = state.playMode ? el.text.replace("{PlayerName}", "Aayan") : el.text;
+          txt.style.fontWeight = el.type === "TextButton" ? "700" : "600";
+          txt.style.fontSize = el.type === "TextButton" ? "13px" : "14px";
+          dom.appendChild(txt);
+        }
+
+        if (state.playMode) {
+          dom.onmouseenter = () => {
+            const t = [];
+            if (el.tags.includes("smooth")) t.push(`scale(${el.hoverScale})`);
+            if (el.tags.includes("lean")) t.push("rotate(3deg)");
+            if (el.tags.includes("jump")) t.push("translateY(-6px)");
+            if (t.length) {
+              dom.style.transition = "transform 0.16s cubic-bezier(.22,1,.36,1)";
+              dom.style.transform = t.join(" ");
+            }
+          };
+          dom.onmousemove = (e) => {
+            if (!el.tags.includes("magnet")) return;
+            const r = dom.getBoundingClientRect();
+            const dx = ((e.clientX - (r.left + r.width / 2)) / r.width) * 10;
+            const dy = ((e.clientY - (r.top + r.height / 2)) / r.height) * 10;
+            const t = [`translate(${dx}px, ${dy}px)`];
+            if (el.tags.includes("smooth")) t.push(`scale(${el.hoverScale})`);
+            if (el.tags.includes("lean")) t.push("rotate(3deg)");
+            dom.style.transform = t.join(" ");
+          };
+          dom.onmouseleave = () => { dom.style.transform = "none"; };
+          dom.onmousedown = () => { if (el.tags.includes("smooth")) dom.style.transform = "scale(0.94)"; };
+          dom.onmouseup = () => { if (el.tags.includes("smooth")) dom.style.transform = `scale(${el.hoverScale})`; };
+          dom.onclick = () => {
+            if (el.action === "close") {
+              const p = state.elements.find(x => x.action === "panel");
+              if (p) p.visible = false;
+              render();
+            } else if (el.action.startsWith("toggle:") || el.action.startsWith("open:")) {
+              const targetName = el.action.split(":")[1].toLowerCase();
+              const p = state.elements.find(x => x.name.toLowerCase() === targetName);
+              if (p) {
+                p.visible = el.action.startsWith("open:") ? true : !p.visible;
+                render();
+                if (p.visible && p.tags.includes("swing")) {
+                  const targetDom = vp.querySelector(`[data-id="${p.id}"]`);
+                  if (targetDom) targetDom.classList.add("anim-swing");
+                }
+              }
+            }
+          };
+        } else {
+          dom.onmousedown = (e) => {
+            state.selectedId = el.id;
+            render();
+            syncInspector();
+            const rect = vp.getBoundingClientRect();
+            const startX = e.clientX, startY = e.clientY;
+            const origX = el.x, origY = el.y;
+            const onMove = (ev) => {
+              el.x = Math.max(0, Math.min(100 - el.w, Math.round(origX + ((ev.clientX - startX) / rect.width) * 100)));
+              el.y = Math.max(0, Math.min(100 - el.h, Math.round(origY + ((ev.clientY - startY) / rect.height) * 100)));
+              dom.style.left = el.x + "%";
+              dom.style.top = el.y + "%";
+              document.getElementById("propX").value = el.x;
+              document.getElementById("propY").value = el.y;
+            };
+            const onUp = () => {
+              window.removeEventListener("mousemove", onMove);
+              window.removeEventListener("mouseup", onUp);
+            };
+            window.addEventListener("mousemove", onMove);
+            window.addEventListener("mouseup", onUp);
+          };
+        }
+
+        dom.dataset.id = el.id;
+        vp.appendChild(dom);
+      });
+    }
+
+    function syncInspector() {
+      const el = state.elements.find(x => x.id === state.selectedId);
+      if (!el) {
+        inspectorEmpty.style.display = "block";
+        inspectorForm.style.display = "none";
+        effectsSec.style.display = "none";
+        return;
+      }
+      inspectorEmpty.style.display = "none";
+      inspectorForm.style.display = "block";
+      effectsSec.style.display = "block";
+
+      document.getElementById("propName").value = el.name;
+      document.getElementById("textField").style.display = el.type === "Frame" ? "none" : "block";
+      document.getElementById("propText").value = el.text;
+      document.getElementById("propX").value = el.x;
+      document.getElementById("propY").value = el.y;
+      document.getElementById("propW").value = el.w;
+      document.getElementById("propH").value = el.h;
+      document.getElementById("propBg").value = el.bg;
+      document.getElementById("propBgHex").value = el.bg;
+      document.getElementById("propFg").value = el.fg;
+      document.getElementById("propFgHex").value = el.fg;
+      document.getElementById("propRad").value = el.radius;
+      document.getElementById("radVal").textContent = el.radius + "px";
+      document.getElementById("propStr").value = el.stroke;
+      document.getElementById("strVal").textContent = el.stroke + "px";
+      document.getElementById("propAction").value = el.action;
+      document.getElementById("propHoverScale").value = el.hoverScale;
+      document.getElementById("scaleVal").textContent = el.hoverScale + "x";
+
+      document.querySelectorAll("#effectChips .tag-chip").forEach(btn => {
+        btn.classList.toggle("on", el.tags.includes(btn.dataset.tag));
+      });
+    }
+
+    function bindInput(id, fn) {
+      document.getElementById(id).addEventListener("input", (e) => {
+        const el = state.elements.find(x => x.id === state.selectedId);
+        if (!el) return;
+        fn(el, e.target.value);
+        render();
+      });
+    }
+
+    bindInput("propName", (el, v) => el.name = v.trim() || "Element");
+    bindInput("propText", (el, v) => el.text = v);
+    bindInput("propX", (el, v) => el.x = Number(v));
+    bindInput("propY", (el, v) => el.y = Number(v));
+    bindInput("propW", (el, v) => el.w = Math.max(4, Number(v)));
+    bindInput("propH", (el, v) => el.h = Math.max(4, Number(v)));
+    bindInput("propBg", (el, v) => { el.bg = v; document.getElementById("propBgHex").value = v; });
+    bindInput("propBgHex", (el, v) => { el.bg = v; if (/^#[0-9a-f]{6}$/i.test(v)) document.getElementById("propBg").value = v; });
+    bindInput("propFg", (el, v) => { el.fg = v; document.getElementById("propFgHex").value = v; });
+    bindInput("propFgHex", (el, v) => { el.fg = v; if (/^#[0-9a-f]{6}$/i.test(v)) document.getElementById("propFg").value = v; });
+    bindInput("propRad", (el, v) => { el.radius = Number(v); document.getElementById("radVal").textContent = v + "px"; });
+    bindInput("propStr", (el, v) => { el.stroke = Number(v); document.getElementById("strVal").textContent = v + "px"; });
+    bindInput("propAction", (el, v) => el.action = v);
+    bindInput("propHoverScale", (el, v) => { el.hoverScale = Number(v); document.getElementById("scaleVal").textContent = v + "x"; });
+
+    document.querySelectorAll("#effectChips .tag-chip").forEach(btn => {
+      btn.onclick = () => {
+        const el = state.elements.find(x => x.id === state.selectedId);
+        if (!el) return;
+        const tag = btn.dataset.tag;
+        if (el.tags.includes(tag)) el.tags = el.tags.filter(t => t !== tag);
+        else el.tags.push(tag);
+        syncInspector();
+        render();
+      };
+    });
+
+    document.querySelectorAll("[data-add]").forEach(btn => {
+      btn.onclick = () => {
+        const kind = btn.dataset.add;
+        const id = "el_" + Date.now();
+        if (kind === "Panel") {
+          state.elements.push({
+            id, type: "Frame", name: "Panel" + state.elements.length, text: "",
+            x: 20, y: 18, w: 50, h: 58, bg: "#181c29", fg: "#ffffff",
+            radius: 14, stroke: 2, tags: ["panel", "swing"], action: "panel", hoverScale: 1.05, visible: true
+          });
+        } else {
+          state.elements.push({
+            id,
+            type: kind,
+            name: kind + state.elements.length,
+            text: kind === "TextButton" ? "NEW BUTTON" : "Text Label",
+            x: 10 + (state.elements.length * 3) % 40,
+            y: 12 + (state.elements.length * 4) % 40,
+            w: kind === "Frame" ? 28 : 22,
+            h: kind === "Frame" ? 26 : 11,
+            bg: kind === "TextButton" ? "#4f46e5" : "#1f2436",
+            fg: "#ffffff",
+            radius: 10, stroke: 1,
+            tags: kind === "TextButton" ? ["smooth", "glint"] : [],
+            action: "", hoverScale: 1.06, visible: true
+          });
+        }
+        state.selectedId = id;
+        render();
+        syncInspector();
+      };
+    });
+
+    document.querySelectorAll("#vpSwitch button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#vpSwitch button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        vp.className = "viewport " + (btn.dataset.vp === "desktop" ? "" : btn.dataset.vp);
+      };
+    });
+
+    document.getElementById("playToggle").onclick = (e) => {
+      state.playMode = !state.playMode;
+      e.target.classList.toggle("active", state.playMode);
+      e.target.textContent = state.playMode ? "■ Stop Play" : "▶ Play Mode";
+      document.getElementById("vpStatus").textContent = state.playMode
+        ? "PLAY MODE — Hover & click buttons to test Wisp effects"
+        : "EDIT MODE — Drag elements to reposition";
+      render();
+    };
+
+    function hexToRgb(hex) {
+      const h = hex.replace("#", "");
+      const num = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16) || 0;
+      return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+
+    function generateLuau() {
+      const lines = [
+        "-- Generated by WispUI Studio",
+        "-- Place inside StarterGui (pair with lua/WispEffects.client.lua)",
+        "local StarterGui = game:GetService('StarterGui')",
+        "local gui = Instance.new('ScreenGui')",
+        "gui.Name = 'WispScreenGui'",
+        "gui.ResetOnSpawn = false",
+        "gui.Parent = StarterGui",
+        ""
+      ];
+      state.elements.forEach((el, idx) => {
+        const v = "obj" + idx;
+        const [br, bg, bb] = hexToRgb(el.bg);
+        const [fr, fg, fb] = hexToRgb(el.fg);
+        lines.push(`local ${v} = Instance.new('${el.type}')`);
+        lines.push(`${v}.Name = ${JSON.stringify(getFullName(el))}`);
+        lines.push(`${v}.Position = UDim2.fromScale(${(el.x/100).toFixed(3)}, ${(el.y/100).toFixed(3)})`);
+        lines.push(`${v}.Size = UDim2.fromScale(${(el.w/100).toFixed(3)}, ${(el.h/100).toFixed(3)})`);
+        lines.push(`${v}.BackgroundColor3 = Color3.fromRGB(${br}, ${bg}, ${bb})`);
+        lines.push(`${v}.BorderSizePixel = 0`);
+        if (el.type !== "Frame") {
+          lines.push(`${v}.Text = ${JSON.stringify(el.text)}`);
+          lines.push(`${v}.TextColor3 = Color3.fromRGB(${fr}, ${fg}, ${fb})`);
+          lines.push(`${v}.TextScaled = true`);
+          lines.push(`${v}.Font = Enum.Font.GothamBold`);
+        }
+        lines.push(`${v}.Parent = gui`);
+        if (el.radius > 0) {
+          lines.push(`do local c = Instance.new('UICorner'); c.CornerRadius = UDim.new(0, ${el.radius}); c.Parent = ${v} end`);
+        }
+        if (el.stroke > 0) {
+          lines.push(`do local s = Instance.new('UIStroke'); s.Thickness = ${el.stroke}; s.Transparency = 0.78; s.Color = Color3.new(1,1,1); s.Parent = ${v} end`);
+        }
+        lines.push("");
+      });
+      return lines.join("\n");
+    }
+
+    function generateRbxmx() {
+      const items = state.elements.map(el => {
+        const [br, bg, bb] = hexToRgb(el.bg);
+        return `    <Item class="${el.type}">
+      <Properties>
+        <string name="Name">${getFullName(el).replace(/&/g,"&amp;")}</string>
+        <UDim2 name="Position"><XS>${(el.x/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.y/100).toFixed(3)}</YS><YO>0</YO></UDim2>
+        <UDim2 name="Size"><XS>${(el.w/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.h/100).toFixed(3)}</YS><YO>0</YO></UDim2>
+        <Color3 name="BackgroundColor3"><R>${(br/255).toFixed(3)}</R><G>${(bg/255).toFixed(3)}</G><B>${(bb/255).toFixed(3)}</B></Color3>
+        <int name="BorderSizePixel">0</int>${el.type !== "Frame" ? `\n        <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>` : ""}
+      </Properties>
+    </Item>`;
+      }).join("\n");
+      return `<roblox version="4">\n  <Item class="ScreenGui">\n    <Properties><string name="Name">WispScreenGui</string></Properties>\n${items}\n  </Item>\n</roblox>`;
+    }
+
+    const modal = document.getElementById("exportModal");
+    const codeOut = document.getElementById("codeOut");
+    function updateExport() {
+      codeOut.value = state.exportTab === "luau" ? generateLuau() : generateRbxmx();
+    }
+    document.getElementById("exportBtn").onclick = () => { modal.classList.add("open"); updateExport(); };
+    document.getElementById("closeModal").onclick = () => modal.classList.remove("open");
+    document.querySelectorAll("#exportTabs button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#exportTabs button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.exportTab = btn.dataset.tab;
+        updateExport();
+      };
+    });
+    document.getElementById("copyCodeBtn").onclick = () => {
+      navigator.clipboard.writeText(codeOut.value);
+      document.getElementById("copyCodeBtn").textContent = "Copied!";
+      setTimeout(() => document.getElementById("copyCodeBtn").textContent = "Copy Code", 1400);
+    };
+    document.getElementById("downloadBtn").onclick = () => {
+      const ext = state.exportTab === "luau" ? "lua" : "rbxmx";
+      const blob = new Blob([codeOut.value], { type: "text/plain" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `WispUI_Export.${ext}`;
+      a.click();
+    };
+
+    state.selectedId = "buy_btn";
+    render();
+    syncInspector();
+  </script>
+</body>
+</html>
