@@ -167,12 +167,14 @@
       position: relative; z-index: 2;
     }
 
-    /* Clipped inner container so glint/pixels stay inside the rounded box even when selected */
+    /* Clipped inner container so glint/pixels/ripple stay strictly inside the rounded box even when selected */
     .rbx-fx-clip {
       position: absolute;
       inset: 0;
       overflow: hidden;
       border-radius: inherit;
+      clip-path: inset(0);
+      contain: paint;
       pointer-events: none;
       z-index: 1;
     }
@@ -224,6 +226,76 @@
       100% { transform: scale(1) rotate(0deg); opacity: 1; }
     }
     .anim-swing { animation: swingIn 0.45s cubic-bezier(.22,1,.36,1) both; }
+
+    /* New FrameWisp-Style Ambient & Interaction Effects */
+    @keyframes wispPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
+    }
+    .effect-pulse { animation: wispPulse 1.6s ease-in-out infinite; }
+
+    @keyframes wispFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-6px); }
+    }
+    .effect-float { animation: wispFloat 2.8s ease-in-out infinite; }
+
+    @keyframes wispDrift {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(5px, -3px); }
+      50% { transform: translate(0, -5px); }
+      75% { transform: translate(-5px, -2px); }
+      100% { transform: translate(0, 0); }
+    }
+    .effect-drift { animation: wispDrift 4.5s ease-in-out infinite; }
+
+    @keyframes wispSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .effect-spin { animation: wispSpin 8s linear infinite; }
+
+    @keyframes wispGlow {
+      0%, 100% { box-shadow: 0 0 6px rgba(129, 140, 248, 0.35), 0 0 0 1px rgba(129, 140, 248, 0.4); }
+      50% { box-shadow: 0 0 18px rgba(129, 140, 248, 0.85), 0 0 0 2px rgba(129, 140, 248, 0.9); }
+    }
+    .effect-glow { animation: wispGlow 1.8s ease-in-out infinite; }
+
+    @keyframes wispRainbow {
+      0% { border-color: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
+      20% { border-color: #f59e0b; box-shadow: 0 0 12px rgba(245, 158, 11, 0.5); }
+      40% { border-color: #22c55e; box-shadow: 0 0 12px rgba(34, 197, 94, 0.5); }
+      60% { border-color: #3b82f6; box-shadow: 0 0 12px rgba(59, 130, 246, 0.5); }
+      80% { border-color: #a855f7; box-shadow: 0 0 12px rgba(168, 85, 247, 0.5); }
+      100% { border-color: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
+    }
+    .effect-rainbow { border-style: solid !important; border-width: 2px !important; animation: wispRainbow 3s linear infinite; }
+
+    @keyframes wispShake {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-4deg); }
+      40% { transform: rotate(4deg); }
+      60% { transform: rotate(-3deg); }
+      80% { transform: rotate(2deg); }
+    }
+    .play-mode.effect-shake:hover { animation: wispShake 0.32s ease-in-out 1; }
+
+    .play-mode.effect-bounce:active { transform: scale(0.9) !important; transition: transform 0.08s ease; }
+    .play-mode.effect-bounce { transition: transform 0.35s cubic-bezier(.34, 1.56, .64, 1); }
+
+    @keyframes wispRipple {
+      0% { transform: translate(-50%, -50%) scale(0.1); opacity: 0.55; }
+      100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; }
+    }
+    .wisp-ripple-dot {
+      position: absolute;
+      width: 60%; aspect-ratio: 1;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      z-index: 4;
+      animation: wispRipple 0.45s ease-out forwards;
+    }
 
     /* Inspector controls */
     .field { margin-bottom: 9px; }
@@ -413,6 +485,16 @@
           <button class="tag-chip" data-tag="jump">_jump</button>
           <button class="tag-chip" data-tag="swing">_swing</button>
           <button class="tag-chip" data-tag="pixels">_pixels</button>
+          <button class="tag-chip" data-tag="pulse">_pulse</button>
+          <button class="tag-chip" data-tag="float">_float</button>
+          <button class="tag-chip" data-tag="drift">_drift</button>
+          <button class="tag-chip" data-tag="spin">_spin</button>
+          <button class="tag-chip" data-tag="glow">_glow</button>
+          <button class="tag-chip" data-tag="rainbow">_rainbow</button>
+          <button class="tag-chip" data-tag="shake">_shake</button>
+          <button class="tag-chip" data-tag="bounce">_bounce</button>
+          <button class="tag-chip" data-tag="ripple">_ripple</button>
+          <button class="tag-chip" data-tag="typewriter">_typewriter</button>
         </div>
 
         <div class="field" style="margin-top:12px;">
@@ -500,7 +582,7 @@
           bg: "#4f46e5", fg: "#ffffff",
           radius: 10, stroke: 1,
           gradEnabled: true, gradColor2: "#2563eb", gradAngle: 90, font: "GothamBold",
-          tags: ["smooth", "glint", "magnet", "lean"],
+          tags: ["smooth", "glint", "magnet", "lean", "ripple"],
           action: "",
           hoverScale: 1.06,
           visible: true
@@ -761,7 +843,10 @@
           + (state.selectedId === el.id && !state.playMode ? " selected" : "")
           + (state.playMode ? " play-mode" : "")
           + (el.tags.includes("glint") ? " effect-glint" : "")
-          + (el.tags.includes("gleam") ? " effect-gleam" : "");
+          + (el.tags.includes("gleam") ? " effect-gleam" : "")
+          + ["pulse", "float", "drift", "spin", "glow", "rainbow", "shake", "bounce"]
+              .filter(t => el.tags.includes(t))
+              .map(t => ` effect-${t}`).join("");
         dom.style.left = el.x + "%";
         dom.style.top = el.y + "%";
         dom.style.width = el.w + "%";
@@ -774,7 +859,7 @@
         dom.style.border = el.stroke > 0 ? `${el.stroke}px solid rgba(255,255,255,0.18)` : "none";
         dom.style.opacity = el.visible ? "1" : "0.28";
 
-        if (el.tags.includes("pixels") || el.tags.includes("glint") || el.tags.includes("gleam")) {
+        if (el.tags.includes("pixels") || el.tags.includes("glint") || el.tags.includes("gleam") || el.tags.includes("ripple")) {
           const fxClip = document.createElement("div");
           fxClip.className = "rbx-fx-clip";
           if (el.tags.includes("pixels")) {
@@ -798,6 +883,17 @@
           txt.style.fontWeight = el.font === "GothamBlack" ? "900" : el.font === "GothamMedium" ? "500" : "700";
           txt.style.fontSize = el.type === "TextButton" ? "13px" : "14px";
           dom.appendChild(txt);
+
+          if (state.playMode && el.tags.includes("typewriter")) {
+            const full = txt.textContent;
+            txt.textContent = "";
+            let i = 0;
+            const timer = setInterval(() => {
+              if (!txt.isConnected) { clearInterval(timer); return; }
+              txt.textContent = full.slice(0, ++i);
+              if (i >= full.length) clearInterval(timer);
+            }, 40);
+          }
         }
 
         if (state.selectedId === el.id && !state.playMode) {
@@ -834,6 +930,16 @@
           dom.onmousedown = () => { if (el.tags.includes("smooth")) dom.style.transform = "scale(0.94)"; };
           dom.onmouseup = () => { if (el.tags.includes("smooth")) dom.style.transform = `scale(${el.hoverScale})`; };
           dom.onclick = () => {
+            if (el.tags.includes("ripple")) {
+              const clip = dom.querySelector(".rbx-fx-clip") || dom;
+              const dot = document.createElement("div");
+              dot.className = "wisp-ripple-dot";
+              dot.style.left = "50%";
+              dot.style.top = "50%";
+              clip.appendChild(dot);
+              setTimeout(() => dot.remove(), 460);
+            }
+
             if (el.action === "close") {
               const p = state.elements.find(x => x.action === "panel");
               if (p) p.visible = false;
