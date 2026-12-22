@@ -449,6 +449,7 @@
               <label>Image (PNG Upload or rbxassetid://)</label>
               <button type="button" class="upload-btn" id="propImgUploadBtn">↑ Upload PNG File</button>
               <input type="file" id="propImgFile" accept="image/png,image/webp,image/jpeg" style="display:none;" />
+              <button type="button" class="btn" id="propImgClearBtn" style="width:100%;margin-top:6px;justify-content:center;display:none;">✕ Remove Image</button>
             </div>
             <div class="field">
               <label>Asset ID / Image URL</label>
@@ -697,6 +698,14 @@
 
     function isImageType(t) {
       return t === "ImageLabel" || t === "ImageButton";
+    }
+
+    function supportsImage(t) {
+      return t === "ImageLabel" || t === "ImageButton" || t === "TextButton";
+    }
+
+    function hasImage(el) {
+      return Boolean(el.imageData || el.imageId);
     }
 
     function snapVal(val) {
@@ -1023,7 +1032,7 @@
         dom.style.opacity = el.visible ? "1" : "0.28";
 
         const imgSrc = el.imageData || (el.imageId && !el.imageId.startsWith("rbxassetid://") ? el.imageId : "");
-        if (isImageType(el.type)) {
+        if (supportsImage(el.type)) {
           if (imgSrc) {
             const img = document.createElement("img");
             img.className = "rbx-el-img";
@@ -1032,7 +1041,7 @@
             img.draggable = false;
             img.style.objectFit = el.scaleType === "Crop" ? "cover" : el.scaleType === "Stretch" ? "fill" : "contain";
             dom.appendChild(img);
-          } else {
+          } else if (isImageType(el.type)) {
             const ph = document.createElement("div");
             ph.className = "rbx-el-text";
             ph.style.fontSize = "11px";
@@ -1058,7 +1067,7 @@
           dom.appendChild(fxClip);
         }
 
-        if (el.type !== "Frame" && !isImageType(el.type)) {
+        if (el.type !== "Frame" && !isImageType(el.type) && el.text) {
           const txt = document.createElement("div");
           txt.className = "rbx-el-text";
           txt.textContent = state.playMode ? el.text.replace("{PlayerName}", "Aayan") : el.text;
@@ -1162,9 +1171,11 @@
       effectsSec.style.display = "block";
 
       const isImg = isImageType(el.type);
+      const canImg = supportsImage(el.type);
       document.getElementById("propName").value = el.name;
       document.getElementById("textField").style.display = (el.type === "Frame" || isImg) ? "none" : "block";
-      document.getElementById("imageField").style.display = isImg ? "block" : "none";
+      document.getElementById("imageField").style.display = canImg ? "block" : "none";
+      document.getElementById("propImgClearBtn").style.display = hasImage(el) ? "inline-flex" : "none";
       document.getElementById("propText").value = el.text;
       document.getElementById("propImgId").value = el.imageId || "";
       document.getElementById("propScaleType").value = el.scaleType || "Fit";
@@ -1223,6 +1234,15 @@
     document.getElementById("propImgUploadBtn").onclick = () => {
       document.getElementById("propImgFile").click();
     };
+    document.getElementById("propImgClearBtn").onclick = () => {
+      const el = state.elements.find(x => x.id === state.selectedId);
+      if (!el) return;
+      el.imageData = "";
+      el.imageId = "";
+      if (el.type === "TextButton") el.bgTransparent = false;
+      syncInspector();
+      render();
+    };
     document.getElementById("propImgFile").addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1231,7 +1251,7 @@
         const el = state.elements.find(x => x.id === state.selectedId);
         if (!el) return;
         el.imageData = reader.result;
-        el.bgTransparent = true;
+        if (isImageType(el.type)) el.bgTransparent = true;
         syncInspector();
         render();
       };
@@ -1382,7 +1402,10 @@
         const v = "obj" + idx;
         const [br, bg, bb] = hexToRgb(el.bg);
         const [fr, fg, fb] = hexToRgb(el.fg);
-        lines.push(`local ${v} = Instance.new('${el.type}')`);
+        const isBtnWithImg = el.type === "TextButton" && hasImage(el);
+        const rbxClass = isBtnWithImg ? "ImageButton" : el.type;
+
+        lines.push(`local ${v} = Instance.new('${rbxClass}')`);
         lines.push(`${v}.Name = ${JSON.stringify(getFullName(el))}`);
         lines.push(`${v}.Position = UDim2.fromScale(${(el.x/100).toFixed(3)}, ${(el.y/100).toFixed(3)})`);
         lines.push(`${v}.Size = UDim2.fromScale(${(el.w/100).toFixed(3)}, ${(el.h/100).toFixed(3)})`);
@@ -1394,7 +1417,7 @@
           lines.push(`${v}.BackgroundColor3 = Color3.fromRGB(${br}, ${bg}, ${bb})`);
         }
         lines.push(`${v}.BorderSizePixel = 0`);
-        if (isImageType(el.type)) {
+        if (isImageType(rbxClass)) {
           const imgRef = el.imageId || "rbxassetid://YOUR_ASSET_ID";
           lines.push(`${v}.Image = ${JSON.stringify(imgRef)}`);
           lines.push(`${v}.ScaleType = Enum.ScaleType.${el.scaleType || "Fit"}`);
@@ -1415,6 +1438,20 @@
           const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
           lines.push(`do local g = Instance.new('UIGradient'); g.Color = ColorSequence.new(Color3.fromRGB(${br}, ${bg}, ${bb}), Color3.fromRGB(${r2}, ${g2}, ${b2})); g.Rotation = ${el.gradAngle ?? 90}; g.Parent = ${v} end`);
         }
+        if (isBtnWithImg && el.text) {
+          const lbl = v + "_Text";
+          lines.push(`do`);
+          lines.push(`  local ${lbl} = Instance.new('TextLabel')`);
+          lines.push(`  ${lbl}.Size = UDim2.fromScale(1, 1)`);
+          lines.push(`  ${lbl}.BackgroundTransparency = 1`);
+          lines.push(`  ${lbl}.Text = ${JSON.stringify(el.text)}`);
+          lines.push(`  ${lbl}.TextColor3 = Color3.fromRGB(${fr}, ${fg}, ${fb})`);
+          lines.push(`  ${lbl}.TextScaled = true`);
+          lines.push(`  ${lbl}.Font = Enum.Font.${el.font || "GothamBold"}`);
+          lines.push(`  ${lbl}.ZIndex = ${v}.ZIndex + 1`);
+          lines.push(`  ${lbl}.Parent = ${v}`);
+          lines.push(`end`);
+        }
         lines.push("");
       });
       return lines.join("\n");
@@ -1423,6 +1460,10 @@
     function generateRbxmx() {
       const items = state.elements.map(el => {
         const [br, bg, bb] = hexToRgb(el.bg);
+        const [fr, fg, fb] = hexToRgb(el.fg);
+        const isBtnWithImg = el.type === "TextButton" && hasImage(el);
+        const rbxClass = isBtnWithImg ? "ImageButton" : el.type;
+
         const bgColorXml = el.gradEnabled
           ? `<R>1</R><G>1</G><B>1</B>`
           : `<R>${(br/255).toFixed(3)}</R><G>${(bg/255).toFixed(3)}</G><B>${(bb/255).toFixed(3)}</B>`;
@@ -1430,18 +1471,19 @@
           const [r2, g2, b2] = hexToRgb(el.gradColor2 || "#3b82f6");
           return `\n      <Item class="UIGradient">\n        <Properties>\n          <ColorSequence name="Color">0 ${(br/255).toFixed(3)} ${(bg/255).toFixed(3)} ${(bb/255).toFixed(3)} 0 1 ${(r2/255).toFixed(3)} ${(g2/255).toFixed(3)} ${(b2/255).toFixed(3)} 0 </ColorSequence>\n          <float name="Rotation">${el.gradAngle ?? 90}</float>\n        </Properties>\n      </Item>`;
         })() : "";
-        const extraXml = isImageType(el.type)
+        const extraXml = isImageType(rbxClass)
           ? `\n        <Content name="Image"><url>${(el.imageId || "rbxassetid://YOUR_ASSET_ID").replace(/&/g,"&amp;")}</url></Content>`
           : (el.type !== "Frame" ? `\n        <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>` : "");
         const bgTransXml = el.bgTransparent ? `\n        <float name="BackgroundTransparency">1</float>` : "";
-        return `    <Item class="${el.type}">
+        const textOverlayXml = (isBtnWithImg && el.text) ? `\n      <Item class="TextLabel">\n        <Properties>\n          <UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2>\n          <float name="BackgroundTransparency">1</float>\n          <string name="Text">${el.text.replace(/&/g,"&amp;")}</string>\n          <Color3 name="TextColor3"><R>${(fr/255).toFixed(3)}</R><G>${(fg/255).toFixed(3)}</G><B>${(fb/255).toFixed(3)}</B></Color3>\n          <bool name="TextScaled">true</bool>\n        </Properties>\n      </Item>` : "";
+        return `    <Item class="${rbxClass}">
       <Properties>
         <string name="Name">${getFullName(el).replace(/&/g,"&amp;")}</string>
         <UDim2 name="Position"><XS>${(el.x/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.y/100).toFixed(3)}</YS><YO>0</YO></UDim2>
         <UDim2 name="Size"><XS>${(el.w/100).toFixed(3)}</XS><XO>0</XO><YS>${(el.h/100).toFixed(3)}</YS><YO>0</YO></UDim2>
         <Color3 name="BackgroundColor3">${bgColorXml}</Color3>${bgTransXml}
         <int name="BorderSizePixel">0</int>${extraXml}
-      </Properties>${gradXml}
+      </Properties>${gradXml}${textOverlayXml}
     </Item>`;
       }).join("\n");
       return `<roblox version="4">\n  <Item class="ScreenGui">\n    <Properties><string name="Name">WispScreenGui</string></Properties>\n${items}\n  </Item>\n</roblox>`;
